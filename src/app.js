@@ -107,6 +107,7 @@
 
       if (window.VoicePrompt) {
         window.VoicePrompt.init(promptList);
+    if (window.VoicePrompt && window.VoicePrompt.preload) window.VoicePrompt.preload();
         /* 约定：voice.js 完成阶段 4（真实播放）后声明 capabilities.audio = true，
            界面会自动从「静音 · 待接入」切换到正常的播报状态。 */
         state.audioReady = !!(window.VoicePrompt.capabilities &&

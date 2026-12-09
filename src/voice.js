@@ -129,5 +129,6 @@
     stop('reset');
     state.lastPlayedAt = {}; state.firstTriggeredAt = {};
   }
-  global.VoicePrompt = { init: init, preload: preload, unlock: unlock, speak: speak, stop: stop, resetState: resetState, _state: state };
+  global.VoicePrompt = {
+    capabilities: { audio: true }, init: init, preload: preload, unlock: unlock, speak: speak, stop: stop, resetState: resetState, _state: state };
 })(window);
