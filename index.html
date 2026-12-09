@@ -11,10 +11,10 @@
   <header class="zone-top">
     <div class="brand">
       <span class="brand-mark">初燃</span>
-      <span class="brand-sub" id="sceneName">—</span>
     </div>
-    <div class="badge" id="stateBadge">待机</div>
     <div class="top-right">
+      <!-- 场景切换：按钮由 app.js 按 data/scenarios 自动生成，数字键 1/2 也能切 -->
+      <div class="scene-tabs" id="sceneTabs"></div>
       <button id="btnPlay" class="btn btn-primary">开始演示</button>
       <button id="btnReset" class="btn">重置</button>
       <span class="mode-tag">演示模式</span>
@@ -24,8 +24,17 @@
 
   <main class="main">
 
-    <section class="zone-left" id="sensors"></section>
+    <!-- 左：事件时间线（竖排） -->
+    <aside class="zone-left">
+      <div class="timeline-head">
+        <span class="timeline-title">事件时间线</span>
+        <span class="timeline-sub">最近 5 条</span>
+      </div>
+      <div class="timeline-list" id="timeline"></div>
+      <button id="btnExport" class="btn btn-sm btn-block">导出 CSV（全量）</button>
+    </aside>
 
+    <!-- 中：视觉 -->
     <section class="zone-center">
       <div class="camera" id="camera">
         <div class="camera-grid"></div>
@@ -35,31 +44,27 @@
         <div class="camera-badge" id="visionBadge">—</div>
       </div>
       <div class="vision-info" id="visionInfo"></div>
-      <div class="vision-note">
-        <span class="vn-k">视觉只做复核</span>
-        <span class="vn-t">先由传感器与规则判级，视觉仅在画面内确认「有没有明火和浓烟」，不单独触发撤离。</span>
-      </div>
     </section>
 
+    <!-- 右：大字指令 -->
     <section class="zone-right">
-      <div class="instr-kicker">现在做这一件事</div>
+      <div class="instr-head">
+        <div class="instr-kicker">现在做这一件事</div>
+        <div class="instr-status">
+          <span class="badge" id="stateBadge">待机</span>
+          <span class="voice-pill" id="voicePill">未播报</span>
+        </div>
+      </div>
       <div class="instr-text" id="instructionText">等待指令</div>
       <div class="instr-foot">
-        <span class="voice-pill" id="voicePill">未播报</span>
         <span class="instr-note">不确定时，默认撤离</span>
       </div>
     </section>
 
   </main>
 
-  <footer class="zone-bottom">
-    <div class="timeline-head">
-      <span class="timeline-title">事件时间线</span>
-      <span class="timeline-sub">最近 5 条</span>
-      <button id="btnExport" class="btn btn-sm">导出 CSV（全量）</button>
-    </div>
-    <div class="timeline-list" id="timeline"></div>
-  </footer>
+  <!-- 底：四个传感器（横排） -->
+  <footer class="zone-bottom" id="sensors"></footer>
 
 </div>
 

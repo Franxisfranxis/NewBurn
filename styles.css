@@ -1,6 +1,7 @@
 /* ============================================================
    初燃 · 界面与可视化（P0 演示屏）
    固定 1920×1080，不使用 rem / 媒体查询，保证投影一模一样
+   布局：左=事件时间线(竖) / 中=视觉 / 右=大字指令 / 底=传感器(横)
    ============================================================ */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -16,8 +17,7 @@ html, body {
 }
 
 /* ---------- 状态色板 ----------
-   取值遵循 docs/contracts.md 第 2 节。
-   红色只用于「撤离」；确认级用深橙，避免和撤离抢注意力。 */
+   取值遵循 docs/contracts.md 第 2 节。红色只用于「撤离」。 */
 .app[data-state="NORMAL"]  { --c: #6B7280; --panel: #F1EFE8; --panel-ink: #2C2C2A; --panel-dim: #5F5E5A; }
 .app[data-state="WARNING"] { --c: #D97706; --panel: #FAEEDA; --panel-ink: #7C4A03; --panel-dim: #915C05; }
 .app[data-state="CONFIRM"] { --c: #C2410C; --panel: #FED7AA; --panel-ink: #7C2D12; --panel-dim: #9A3412; }
@@ -28,7 +28,7 @@ html, body {
   width: 1920px;
   height: 1080px;
   display: grid;
-  grid-template-rows: 100px 800px 180px;
+  grid-template-rows: 100px 730px 250px;
   background: #F7F8FA;
   transition: background .2s linear;
 }
@@ -45,34 +45,45 @@ html, body {
 
 .brand { display: flex; align-items: baseline; gap: 20px; }
 .brand-mark { font-size: 34px; font-weight: 700; letter-spacing: 3px; }
-.brand-sub { font-size: 22px; color: #6B7280; }
 
-.badge {
-  font-size: 44px;
-  font-weight: 700;
-  line-height: 1.15;
-  padding: 2px 40px;
-  border-radius: 12px;
-  background: var(--panel);
-  color: var(--panel-ink);
-  border: 2px solid var(--c);
-  transition: background .2s linear, color .2s linear;
+.top-right { display: flex; align-items: center; gap: 14px; }
+
+/* 场景切换：两个胶囊按钮，点一下就换，演示时比下拉菜单稳 */
+.scene-tabs { display: flex; align-items: center; gap: 8px; }
+
+.scene-tab {
+  font-family: inherit;
+  font-size: 19px;
+  line-height: 1;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid #E5E7EB;
+  background: #F7F8FA;
+  color: #6B7280;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s linear, color .15s linear, border-color .15s linear;
+}
+.scene-tab:hover { background: #F3F4F6; color: #374151; }
+.scene-tab.is-active {
+  background: #1F2328;
+  border-color: #1F2328;
+  color: #FFFFFF;
 }
 
-.top-right { display: flex; align-items: center; gap: 16px; }
 .mode-tag {
-  font-size: 20px;
+  font-size: 19px;
   color: #6B7280;
   border: 1px solid #D1D5DB;
   border-radius: 6px;
-  padding: 4px 12px;
+  padding: 5px 12px;
 }
 .clock {
-  font-size: 28px;
+  font-size: 26px;
   font-variant-numeric: tabular-nums;
   color: #374151;
   font-family: "Consolas", "SFMono-Regular", monospace;
-  min-width: 78px;
+  min-width: 74px;
   text-align: right;
 }
 
@@ -80,51 +91,74 @@ html, body {
 .main {
   display: grid;
   grid-template-columns: 300px 800px 820px;
-  height: 800px;
+  height: 730px;
 }
 
-/* 左：传感器 */
+/* ---------- 左：事件时间线（竖排） ---------- */
 .zone-left {
-  padding: 16px;
-  display: grid;
-  grid-template-rows: repeat(4, 1fr);
-  gap: 12px;
   background: #FFFFFF;
   border-right: 1px solid #E5E7EB;
-}
-
-.sensor {
-  background: #F7F8FA;
-  border: 1px solid #E5E7EB;
-  border-radius: 10px;
-  padding: 14px 18px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 12px;
 }
-.sensor-name { font-size: 20px; color: #6B7280; }
-.sensor-row { display: flex; align-items: baseline; }
-.sensor-val {
-  font-size: 54px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: #1F2328;
-}
-.sensor-unit { font-size: 19px; color: #6B7280; margin-left: 6px; }
-.sensor-bar { height: 8px; background: #E5E7EB; border-radius: 4px; overflow: hidden; }
-.sensor-bar i {
-  display: block;
-  height: 100%;
-  width: 0%;
-  background: #6B7280;
-  border-radius: 4px;
-  transition: width .25s linear, background .25s linear;
-}
-.sensor.hot .sensor-val { color: var(--c); }
-.sensor.hot .sensor-bar i { background: var(--c); }
 
-/* 中：视觉 */
+.timeline-head { display: flex; align-items: baseline; gap: 10px; }
+.timeline-title { font-size: 19px; font-weight: 500; color: #374151; }
+.timeline-sub { font-size: 15px; color: #9CA3AF; }
+
+.timeline-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.ev {
+  min-height: 104px;
+  background: #F7F8FA;
+  border: 1px solid #E5E7EB;
+  border-left: 4px solid #9CA3AF;
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+}
+.ev.lv-warn { border-left-color: #D97706; }
+.ev.lv-confirm { border-left-color: #C2410C; }
+.ev.lv-evac { border-left-color: #DC2626; background: #FEF2F2; }
+.ev-time {
+  font-size: 16px;
+  color: #9CA3AF;
+  font-family: "Consolas", "SFMono-Regular", monospace;
+}
+.ev-text {
+  font-size: 16px;
+  line-height: 1.4;
+  color: #374151;
+  text-wrap: balance;   /* 折两行时均分，别出现只剩一个字的孤行 */
+}
+
+.ev-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #9CA3AF;
+  text-align: center;
+  padding: 0 10px;
+}
+
+.btn-block { width: 100%; }
+
+/* ---------- 中：视觉 ---------- */
 .zone-center {
   padding: 24px;
   display: flex;
@@ -135,7 +169,8 @@ html, body {
 
 .camera {
   position: relative;
-  height: 420px;
+  flex: 1;
+  min-height: 0;
   border-radius: 12px;
   overflow: hidden;
   background-color: #111418;
@@ -213,62 +248,43 @@ html, body {
 }
 .vcell-v.mute { color: #9CA3AF; }
 
-.vision-note {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  border-left: 4px solid #D1D5DB;
-  border-radius: 10px;
-  padding: 14px 24px;
-  overflow: hidden;
-}
-.vn-k {
-  font-size: 19px;
-  font-weight: 500;
-  color: #374151;
-  white-space: nowrap;
-}
-.vn-t {
-  font-size: 18px;
-  line-height: 1.45;
-  color: #6B7280;
-}
-
-/* 右：大字指令 */
+/* ---------- 右：大字指令 ---------- */
 .zone-right {
   background: var(--panel);
   color: var(--panel-ink);
-  padding: 36px 24px;
+  padding: 32px 24px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   transition: background .2s linear, color .2s linear;
 }
+
+.instr-head { display: flex; flex-direction: column; gap: 16px; }
 .instr-kicker {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 500;
-  letter-spacing: 6px;
+  letter-spacing: 5px;
   color: var(--panel-dim);
 }
-.instr-text {
-  font-size: 80px;
+
+/* 状态徽章 + 播报状态，并排放在「现在做这一件事」下面 */
+.instr-status { display: flex; align-items: center; gap: 16px; }
+
+.badge {
+  font-size: 38px;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 2px;
-  word-break: break-word;
-  text-wrap: balance;
+  line-height: 1.15;
+  padding: 2px 26px;
+  border-radius: 10px;
+  /* 用 currentColor 描边：浅色面板上是深色框，撤离红底上自动变白框 */
+  background: rgba(127,127,127,.16);
+  color: var(--panel-ink);
+  border: 2px solid currentColor;
+  transition: background .2s linear, color .2s linear;
 }
-.instr-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
+
 .voice-pill {
-  font-size: 22px;
+  font-size: 21px;
   border-radius: 999px;
   padding: 6px 18px;
   background: rgba(0,0,0,.08);
@@ -282,58 +298,74 @@ html, body {
   color: #FFFFFF;
   border-color: rgba(255,255,255,.4);
 }
+
+.instr-text {
+  font-size: 80px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 2px;
+  word-break: break-word;
+  text-wrap: balance;
+  text-align: center;   /* 播报字幕居中 */
+}
+
+.instr-foot { display: flex; justify-content: center; }
 .instr-note { font-size: 19px; color: var(--panel-dim); white-space: nowrap; }
 
-/* ============ 底部时间线 ============ */
+/* ============ 底部：四个传感器（横排） ============ */
 .zone-bottom {
   background: #FFFFFF;
   border-top: 1px solid #E5E7EB;
-  padding: 18px 40px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.timeline-head { display: flex; align-items: baseline; gap: 14px; }
-.timeline-title { font-size: 20px; font-weight: 500; color: #374151; }
-.timeline-sub { font-size: 17px; color: #9CA3AF; }
-#btnExport { margin-left: auto; align-self: center; }
-.btn-sm { font-size: 14px; padding: 6px 12px; border-radius: 6px; }
-
-.timeline-list {
-  flex: 1;
+  padding: 16px 40px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
 }
-.ev {
+
+.sensor {
   background: #F7F8FA;
   border: 1px solid #E5E7EB;
-  border-left: 4px solid #9CA3AF;
-  border-radius: 8px;
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  border-radius: 10px;
+  padding: 16px 22px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "name value"
+    "bar  bar";
+  align-content: center;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 18px;
+}
+.sensor-name { grid-area: name; font-size: 21px; color: #6B7280; }
+.sensor-row { grid-area: value; display: flex; align-items: baseline; }
+.sensor-val {
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #1F2328;
+}
+.sensor-unit { font-size: 19px; color: #6B7280; margin-left: 6px; }
+.sensor-bar {
+  grid-area: bar;
+  height: 10px;
+  background: #E5E7EB;
+  border-radius: 5px;
   overflow: hidden;
 }
-.ev.lv-warn { border-left-color: #D97706; }
-.ev.lv-confirm { border-left-color: #C2410C; }
-.ev.lv-evac { border-left-color: #DC2626; background: #FEF2F2; }
-.ev-time {
-  font-size: 16px;
-  color: #9CA3AF;
-  font-family: "Consolas", "SFMono-Regular", monospace;
+.sensor-bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #6B7280;
+  border-radius: 4px;
+  transition: width .25s linear, background .25s linear;
 }
-.ev-text { font-size: 17px; line-height: 1.35; color: #374151; }
-.ev-empty {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  font-size: 17px;
-  color: #9CA3AF;
-}
+.sensor.hot .sensor-val { color: var(--c); }
+.sensor.hot .sensor-bar i { background: var(--c); }
 
-/* ============ 顶栏按钮 ============ */
+/* ============ 按钮 ============ */
 .btn {
   font-family: inherit;
   font-size: 16px;
@@ -353,6 +385,7 @@ html, body {
   color: #FFFFFF;
 }
 .btn-primary:hover { background: #374151; }
+.btn-sm { font-size: 14px; padding: 8px 12px; border-radius: 6px; }
 
 /* ============ 启动失败提示 ============ */
 .boot-error {

@@ -1,6 +1,6 @@
 {
   "version": "0.1",
-  "note": "帧格式为界面自用格式，state 取值遵循 docs/contracts.md 第 2 节（NORMAL / WARNING / CONFIRM / EVAC / FAULT），promptId 引用 data/prompts.json。待「集成与节奏」确认后可按其 state.js 调整。",
+  "note": "帧格式为界面自用格式，state 取值遵循 docs/contracts.md 第 2 节（NORMAL / WARNING / CONFIRM / EVAC / FAULT），promptId 引用 data/prompts.json。scenes 里可选 promptByState：状态机（src/state.js）的 STATE_PROMPT 是单场景写死的，多场景时由场景自己声明映射，未声明则回落到状态机那张表。",
   "scenes": [
     {
       "id": "kitchen_oil",
@@ -70,6 +70,87 @@
           "promptId": "evac_now",
           "sensors": { "temp": 268.0, "smoke": 1.6, "co": 63, "flame": 1 },
           "vision": { "available": true, "label": "flame", "confidence": 0.96, "latency": 148 },
+          "event": null
+        }
+      ]
+    },
+
+    {
+      "id": "powerbank",
+      "name": "充电宝起火",
+      "camera": "CAM-02 · 书桌桌面",
+      "duration": 40000,
+      "sensorMeta": {
+        "temp": { "name": "电池温度", "unit": "℃", "max": 400, "digits": 0 }
+      },
+      "promptByState": {
+        "WARNING": "pb_warn",
+        "CONFIRM": "pb_confirm",
+        "EVAC": "pb_evac"
+      },
+      "frames": [
+        {
+          "at": 0,
+          "state": "NORMAL",
+          "promptId": null,
+          "sensors": { "temp": 31.2, "smoke": 0.01, "co": 0, "flame": 0 },
+          "vision": { "available": true, "label": "none", "confidence": 0.0, "latency": 116 },
+          "event": { "level": "normal", "text": "充电宝在充电，温度正常" }
+        },
+        {
+          "at": 5000,
+          "state": "NORMAL",
+          "promptId": null,
+          "sensors": { "temp": 34.5, "smoke": 0.02, "co": 0, "flame": 0 },
+          "vision": { "available": true, "label": "none", "confidence": 0.0, "latency": 120 },
+          "event": null
+        },
+        {
+          "at": 9000,
+          "state": "WARNING",
+          "promptId": "pb_warn",
+          "sensors": { "temp": 52.0, "smoke": 0.04, "co": 1, "flame": 0 },
+          "vision": { "available": true, "label": "none", "confidence": 0.0, "latency": 129 },
+          "event": { "level": "warn", "text": "电池表面温度超过 50℃，仍在充电" }
+        },
+        {
+          "at": 14000,
+          "state": "WARNING",
+          "promptId": "pb_warn",
+          "sensors": { "temp": 88.0, "smoke": 0.09, "co": 3, "flame": 0 },
+          "vision": { "available": true, "label": "smoke", "confidence": 0.47, "latency": 137 },
+          "event": { "level": "warn", "text": "外壳发烫变形，检测到轻微异味" }
+        },
+        {
+          "at": 18000,
+          "state": "CONFIRM",
+          "promptId": "pb_confirm",
+          "sensors": { "temp": 132.0, "smoke": 0.22, "co": 8, "flame": 0 },
+          "vision": { "available": true, "label": "smoke", "confidence": 0.84, "latency": 145 },
+          "event": { "level": "confirm", "text": "鼓包并持续冒白烟，判定电芯热失控" }
+        },
+        {
+          "at": 26000,
+          "state": "CONFIRM",
+          "promptId": "pb_confirm",
+          "sensors": { "temp": 178.0, "smoke": 0.55, "co": 16, "flame": 0 },
+          "vision": { "available": true, "label": "smoke", "confidence": 0.90, "latency": 141 },
+          "event": { "level": "confirm", "text": "白烟加浓，尚未见明火" }
+        },
+        {
+          "at": 33000,
+          "state": "EVAC",
+          "promptId": "pb_evac",
+          "sensors": { "temp": 305.0, "smoke": 1.35, "co": 48, "flame": 1 },
+          "vision": { "available": true, "label": "flame", "confidence": 0.93, "latency": 158 },
+          "event": { "level": "evac", "text": "喷火并释放刺激性烟气，判定无法自行处置" }
+        },
+        {
+          "at": 40000,
+          "state": "EVAC",
+          "promptId": "pb_evac",
+          "sensors": { "temp": 380.0, "smoke": 1.80, "co": 62, "flame": 1 },
+          "vision": { "available": true, "label": "flame", "confidence": 0.96, "latency": 152 },
           "event": null
         }
       ]

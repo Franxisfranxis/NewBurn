@@ -17,13 +17,29 @@
 
   var MAX_EVENTS = 5;
 
-  /* 左栏四张传感器卡（纯展示配置，不属于数据） */
-  var SENSOR_META = [
+  /* 四张传感器卡的默认展示配置（纯展示，不属于数据）。
+     场景可在 scenarios 里用 sensorMeta 覆盖单项，例如充电宝把「灶台温度」改成「电池温度」、量程提到 400。 */
+  var DEFAULT_SENSOR_META = [
     { key: 'temp',  name: '灶台温度',   unit: '℃',      max: 320, digits: 1 },
     { key: 'smoke', name: '烟雾浓度',   unit: '% obs/m', max: 2,   digits: 2 },
     { key: 'co',    name: '一氧化碳',   unit: 'ppm',    max: 120, digits: 0 },
     { key: 'flame', name: '火焰传感器', unit: '',       max: 1,   digits: 0, binary: true }
   ];
+
+  function resolveSensorMeta(sc) {
+    var over = (sc && sc.sensorMeta) || {};
+    return DEFAULT_SENSOR_META.map(function (m) {
+      var o = over[m.key] || {};
+      return {
+        key: m.key,
+        name: o.name || m.name,
+        unit: o.unit !== undefined ? o.unit : m.unit,
+        max: o.max != null ? o.max : m.max,
+        digits: o.digits != null ? o.digits : m.digits,
+        binary: !!m.binary
+      };
+    });
+  }
 
   /* docs/contracts.md 第 2 节 */
   var STATE_LABEL = {
@@ -39,6 +55,7 @@
   /* ---------- 运行时 ---------- */
 
   var scene = null;
+  var scenes = [];         /* data/scenarios 里的全部场景 */
   var promptMap = {};      /* id -> prompt 对象，来自 data/prompts.json */
 
   var state = {
@@ -55,7 +72,9 @@
     fsmOn: true,           /* ?fsm=off 可回退到「场景直驱」，见下方 USE_FSM */
     fsmState: 'NORMAL',
     fsmReason: '',
-    currentPromptId: null,  /* 当前应显示/播报的 promptId，由状态机决定 */
+    currentPromptId: null,  /* 当前应显示/播报的 promptId，由状态机 + 场景映射决定 */
+    sensorMeta: [],         /* 当前场景的传感器展示配置（见 resolveSensorMeta） */
+    sceneIndex: 0,
     validation: null        /* 启动时契约校验结果 */
   };
 
@@ -147,7 +166,7 @@
   }
 
   function cacheDom() {
-    ['app', 'sceneName', 'stateBadge', 'clock', 'camLabel', 'camTime',
+    ['app', 'sceneTabs', 'stateBadge', 'clock', 'camLabel', 'camTime',
      'visionBadge', 'visionInfo', 'instructionText', 'voicePill',
      'timeline', 'btnPlay', 'btnReset', 'btnExport'].forEach(function (id) {
       el[id] = document.getElementById(id);
@@ -185,8 +204,7 @@
         console.info('[ui] voice.js 尚未声明 capabilities.audio，界面按「无音频」处理，只显示状态。');
       }
 
-      scene = sceneDoc.scenes[0];
-      state.frame = scene.frames[0];
+      scenes = sceneDoc.scenes;
 
       /* 状态机：全项目唯一能决定 state 的地方 */
       if (window.ChuranFSM && USE_FSM) {
@@ -197,7 +215,13 @@
         console.info('[ui] 状态机未启用（?fsm=off 或 state.js 未加载），状态改为直接读场景帧。');
       }
 
-      buildSensors();
+      buildSceneTabs(scenes);
+      /* 彩排用：?scene=2 直接开第二个场景（1 起算，和界面上的顺序一致） */
+      var qs = parseInt(new URLSearchParams(location.search).get('scene'), 10);
+      var startIdx = (!isNaN(qs) && qs >= 1 && qs <= scenes.length) ? qs - 1 : 0;
+      applyScene(startIdx);
+
+      buildSensors(state.sensorMeta);
       buildVisionCells();
       bindVoiceEvents();
 
@@ -215,10 +239,11 @@
      二、静态骨架
      ============================================================ */
 
-  function buildSensors() {
+  function buildSensors(meta) {
     var host = document.getElementById('sensors');
     host.innerHTML = '';
-    SENSOR_META.forEach(function (m) {
+    sensorNodes = {};
+    (meta || state.sensorMeta).forEach(function (m) {
       var root = document.createElement('div');
       root.className = 'sensor';
 
@@ -276,6 +301,62 @@
   }
 
   /* ============================================================
+     二·五、场景切换
+     ============================================================ */
+
+  function buildSceneTabs(list) {
+    if (!el.sceneTabs) return;
+    el.sceneTabs.innerHTML = '';
+    list.forEach(function (sc, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'scene-tab';
+      b.textContent = sc.name;
+      b.addEventListener('click', function () { switchScene(i); });
+      el.sceneTabs.appendChild(b);
+    });
+  }
+
+  /* 只换数据，不动状态机：boot 时用，切换时另有 switchScene 负责重置 */
+  function applyScene(i) {
+    state.sceneIndex = i;
+    scene = scenes[i];
+    state.sensorMeta = resolveSensorMeta(scene);
+    state.frame = scene.frames[0];
+    state.frameIndex = 0;
+    state.t = 0;
+    state.playing = false;
+    state.started = false;
+    state.events = [];
+    state.log = [];
+    state.lastPromptId = null;
+    state.currentPromptId = null;
+    state.voiceStatus = 'idle';
+    if (el.sceneTabs) {
+      Array.prototype.forEach.call(el.sceneTabs.children, function (b, n) {
+        b.classList.toggle('is-active', n === i);
+      });
+    }
+  }
+
+  function switchScene(i) {
+    if (!scenes.length || i === state.sceneIndex || !scenes[i]) return;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+    lastTs = 0;
+    if (window.VoicePrompt) {
+      if (window.VoicePrompt.stop) window.VoicePrompt.stop('scene-switch');
+      if (window.VoicePrompt.resetState) window.VoicePrompt.resetState();
+    }
+    if (window.ChuranFSM && state.fsmOn) window.ChuranFSM.reset();
+    warnedFrames = {};
+    applyScene(i);
+    buildSensors(state.sensorMeta);
+    recompute();
+    render();
+  }
+
+  /* ============================================================
      三、大字指令：字号自适应
      ============================================================ */
 
@@ -319,17 +400,18 @@
     /* 留 6% 余量：一是排版不贴边，二是教室电脑字体略宽时不至于溢出被裁 */
     var avail = box.clientWidth * 0.94;
 
-    /* 10 字以内尽量单行（96→64 按实测收），超过 10 字折两行 80px。
-       契约规定 text ≤12 字，现有四条都在 9 字以内，走单行。 */
+    /* 10 字以内尽量单行（88→64 按实测收），超过 10 字折两行 76px。
+       上限从 96 收到 88：右栏高度降到 730 后，96px 在红底上显得压。
+       契约规定 text ≤12 字，现有五条都在 10 字以内，走单行。 */
     if (text.length <= 10) {
-      var size = 96;
+      var size = 88;
       while (size > 64 && textWidth(text, size) > avail) size -= 2;
       box.style.whiteSpace = 'nowrap';
       box.style.fontSize = size + 'px';
       box.textContent = text;
     } else {
       box.style.whiteSpace = 'normal';
-      box.style.fontSize = '80px';
+      box.style.fontSize = '76px';
       box.innerHTML = breakAtComma(text) || text;
     }
   }
@@ -423,9 +505,15 @@
       state.fsmReason = '';
     }
 
-    var pid = state.fsmOn && window.ChuranFSM
-      ? window.ChuranFSM.STATE_PROMPT[state.fsmState]
-      : f.promptId;
+    /* 状态 → 文案：场景自己声明了 promptByState 就用它（多场景必需），
+       没声明的场景（油锅）沿用状态机里那张默认表，FAULT 永远走 fault_sys。 */
+    var pid;
+    if (state.fsmOn && window.ChuranFSM) {
+      var smap = (scene && scene.promptByState) || null;
+      pid = (smap && smap[state.fsmState]) || window.ChuranFSM.STATE_PROMPT[state.fsmState];
+    } else {
+      pid = f.promptId;
+    }
     state.currentPromptId = pid || null;
     if (pid && pid !== state.lastPromptId) {
       state.lastPromptId = pid;
@@ -615,13 +703,12 @@
 
     el.app.dataset.state = st;
     el.stateBadge.textContent = STATE_LABEL[st] || st;
-    el.sceneName.textContent = scene.name;
     el.clock.textContent = fmt(state.t);
     el.camLabel.textContent = scene.camera;
     el.camTime.textContent = fmt(state.t);
 
-    /* 左：传感器 */
-    SENSOR_META.forEach(function (m) {
+    /* 底：传感器（配置随场景变，见 resolveSensorMeta） */
+    state.sensorMeta.forEach(function (m) {
       var n = sensorNodes[m.key];
       var v = f.sensors[m.key];
       if (m.binary) {
@@ -692,6 +779,10 @@
       if (e.key === 'f' || e.key === 'F') {
         if (!document.fullscreenElement) document.documentElement.requestFullscreen();
         else document.exitFullscreen();
+      }
+      /* 数字键切换场景，现场比点按钮稳 */
+      if (e.key === '1' || e.key === '2') {
+        switchScene(parseInt(e.key, 10) - 1);
       }
     });
   }

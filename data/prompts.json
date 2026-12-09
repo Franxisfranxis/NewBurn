@@ -3,5 +3,9 @@
   { "id": "confirm_oil", "state": "CONFIRM", "text": "盖上锅盖。",           "audio": "assets/audio/confirm_oil_v1.mp3", "priority": 80,  "repeatSec": 6, "expireSec": 15 },
   { "id": "evac_now",    "state": "EVAC",    "text": "马上撤离。马上撤离。", "audio": "assets/audio/evac_now_v1.mp3",    "priority": 100, "repeatSec": 7, "expireSec": 20 },
   { "id": "fault_sys",   "state": "FAULT",   "text": "系统异常。请看字幕。", "audio": "assets/audio/fault_sys_v1.mp3",   "priority": 90,  "repeatSec": 8, "expireSec": 30 },
-  { "id": "false_alarm", "state": "WARNING", "text": "误报。不用撤离。",     "audio": "assets/audio/false_alarm_v1.mp3", "priority": 50,  "repeatSec": 8, "expireSec": 20 }
+  { "id": "false_alarm", "state": "WARNING", "text": "误报。不用撤离。",     "audio": "assets/audio/false_alarm_v1.mp3", "priority": 50,  "repeatSec": 8, "expireSec": 20 },
+
+  { "id": "pb_warn",     "state": "WARNING", "text": "拔掉电源。",           "audio": "assets/audio/pb_warn_v1.mp3",     "priority": 80,  "repeatSec": 7, "expireSec": 10 },
+  { "id": "pb_confirm",  "state": "CONFIRM", "text": "别碰，别浇水。",       "audio": "assets/audio/pb_confirm_v1.mp3",  "priority": 80,  "repeatSec": 6, "expireSec": 15 },
+  { "id": "pb_evac",     "state": "EVAC",    "text": "快撤离。烟有毒。",     "audio": "assets/audio/pb_evac_v1.mp3",     "priority": 100, "repeatSec": 7, "expireSec": 20 }
 ]
