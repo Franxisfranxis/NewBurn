@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>测试入口 · 初燃</title>
+<!--
+  所有测试页的唯一索引。原来五个测试页散在两个位置（根目录 2 个、tests/ 3 个），
+  其中两个语音页的样板代码完全重复，已合并。现在：
+
+    ../tests.html          集成层主入口（说明书原文指定的路径，留在根目录）
+    voice.html             语音模块（原 voice-test + voice-sequence 合并）
+    model.html             感知模型（原 model-test.html 移入）
+    fault-probe.html       自动探针，给脚本用，不是给人点的
+
+  不是同类东西，所以没有硬并进一个文件：
+    - 集成层要看界面渲染，语音/感知只看各自模块，粒度不同
+    - fault-probe 必须能直接出 JSON 给 headless 抓，合并进带 tab 的页面会破坏自动化
+    - model.html 要加载 1.5MB 的 tf.min.js，塞进别的页面会拖慢其他测试
+-->
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --line:#2a2f3a; --txt:#e8eaed; --dim:#9aa4b2; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 32px; background:var(--bg); color:var(--txt);
+         font:14px/1.7 system-ui,"Microsoft YaHei",sans-serif; max-width:1000px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:22px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th,td { padding:11px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-weight:400; font-size:12px; }
+  a { color:#6ea8fe; text-decoration:none; font-weight:600; }
+  a:hover { text-decoration:underline; }
+  .tag { display:inline-block; padding:1px 7px; border-radius:3px; font-size:11px;
+         border:1px solid var(--line); color:var(--dim); margin-left:6px; }
+  .tag.human { color:#3ddc84; border-color:#2b5c43; }
+  .tag.auto { color:#ffb020; border-color:#5c4a20; }
+  code { background:#0b0d11; padding:1px 5px; border-radius:3px; font-size:12px; color:#9ecbff; }
+  .note { margin-top:22px; padding:14px 16px; background:var(--card); border-left:3px solid #2b6ef3;
+          border-radius:0 6px 6px 0; font-size:13px; color:var(--dim); }
+  .note b { color:var(--txt); }
+</style>
+</head>
+<body>
+
+<h1>测试入口</h1>
+<div class="sub">改完代码先来这里挑一个跑。四个入口的分工见下表，不要重复跑。</div>
+
+<table>
+  <tr><th>入口</th><th>测什么</th><th>怎么用</th><th>类型</th></tr>
+
+  <tr>
+    <td><a href="../tests.html">../tests.html</a></td>
+    <td>集成层：状态机 15 条断言、场景 8 帧逐帧比对、主流程六项</td>
+    <td>点开自动跑，只看顶部那行「通过 N / 失败 N」</td>
+    <td><span class="tag auto">自动</span><span class="tag human">人工确认 2 项</span></td>
+  </tr>
+
+  <tr>
+    <td><a href="voice.html">voice.html</a></td>
+    <td>语音模块：单条播报、优先级打断、重复抑制、过期抑制</td>
+    <td>先点「解锁声音」（浏览器要用户手势），再点指令或跑场景</td>
+    <td><span class="tag human">人工</span></td>
+  </tr>
+
+  <tr>
+    <td><a href="model.html">model.html</a></td>
+    <td>感知模型：加载 TF.js 模型，选本地图片看类别与置信度</td>
+    <td>先点「加载模型」，再选图。共 4 类：none / smoke / steam / flame</td>
+    <td><span class="tag human">人工</span></td>
+  </tr>
+
+  <tr>
+    <td><a href="fault-probe.html">fault-probe.html</a></td>
+    <td>自动探针：把主界面驱动到指定毫秒，抓真实 DOM 值</td>
+    <td>带参数用，例如 <code>?dst=..%2Findex.html&times=0,9000,18000</code><br>不是给人点的，是给脚本抓 JSON 的</td>
+    <td><span class="tag auto">自动</span></td>
+  </tr>
+</table>
+
+<div class="note">
+  <b>为什么 tests.html 不在这个目录里？</b><br>
+  它是说明书阶段 2 指定路径的产物，也是日常最常用的入口，和 <code>index.html</code> 平级更好找。
+  <code>README.md</code>、<code>docs/contracts.md</code>、<code>docs/fault-injection-20261209.md</code>
+  里都有引用，搬走会同时打断四处。
+  <br><br>
+  <b>为什么没把四个页并成一个？</b><br>
+  集成层要看界面渲染，语音和感知只看各自模块，粒度不同；<code>fault-probe</code> 必须能直接输出 JSON
+  给 headless 抓，套进 tab 会破坏自动化；<code>model.html</code> 要加载 1.5MB 的 tf.min.js，
+  塞进别的页面会把其他测试一起拖慢。<b>合并同类，不是合并所有。</b>
+</div>
+
+</body>
+</html>

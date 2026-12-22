@@ -1,6 +1,6 @@
 {
   "version": "0.1",
-  "note": "帧格式为界面自用格式，state 取值遵循 docs/contracts.md 第 2 节（NORMAL / WARNING / CONFIRM / EVAC / FAULT），promptId 引用 data/prompts.json。待「集成与节奏」确认后可按其 state.js 调整。",
+  "note": "帧格式为界面自用格式，state 取值遵循 docs/contracts.md 第 2 节（NORMAL / WARNING / CONFIRM / EVAC / FAULT），promptId 引用 data/prompts.json。scenes 里可选 promptByState：状态机（src/state.js）的 STATE_PROMPT 是单场景写死的，多场景时由场景自己声明映射，未声明则回落到状态机那张表。",
   "scenes": [
     {
       "id": "kitchen_oil",

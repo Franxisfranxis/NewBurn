@@ -4,4 +4,5 @@
   { "id": "evac_now",    "state": "EVAC",    "text": "马上撤离。马上撤离。", "audio": "assets/audio/evac_now_v1.mp3",    "priority": 100, "repeatSec": 7, "expireSec": 20 },
   { "id": "fault_sys",   "state": "FAULT",   "text": "系统异常。请看字幕。", "audio": "assets/audio/fault_sys_v1.mp3",   "priority": 90,  "repeatSec": 8, "expireSec": 30 },
   { "id": "false_alarm", "state": "WARNING", "text": "误报。不用撤离。",     "audio": "assets/audio/false_alarm_v1.mp3", "priority": 50,  "repeatSec": 8, "expireSec": 20 }
+
 ]

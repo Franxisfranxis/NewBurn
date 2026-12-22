@@ -1,82 +1,94 @@
-# 感知契约 v0.1 · 视觉段（frame / predict）
+# 感知契约 v1.0 · 视觉段（frame / predict）
 
-> 状态：草稿，待集成确认。字段一旦冻结，改名必须先改本文档，再改代码。
-> 对接人：集成（frame 字段、状态映射）、场景与验证（标签定义、阈值）。
+> 状态：v1.0，2026-12-13。**阈值已与 `src/state.js` 统一**（原 240℃ / 3.0 的口径作废）。
+> 对接人：集成（frame 字段、状态映射）、场景与验证（标签定义）。
 
 ## 1. frame 对象（predict 的入参）
 
-| 字段 | 类型 | 必填 | 说明 | 使用者 |
+| 字段 | 类型 | 必填 | 说明 | 量纲 |
 |---|---|---|---|---|
-| t_ms | number | 是 | 时间戳（毫秒），与场景表 t_ms 对齐 | 日志 |
-| sensors.smoke | number | 是 | 烟雾传感器读数，无量纲 | 规则 |
-| sensors.temp | number | 是 | 温度，单位 °C | 规则 |
-| sensors.co | number | 否 | CO 浓度，无量纲 | 规则 |
-| sensors.flame_height_cm | number | 是 | 模拟火焰高度，0 表示无火 | 规则 |
-| image | HTMLVideoElement / HTMLImageElement / ImageData | 否 | 摄像头或视频帧；规则模式可忽略 | 模型 |
+| t_ms | number | 是 | 时间戳（毫秒） | ms |
+| sensors.temp | number | 是 | 温度 | ℃ |
+| sensors.smoke | number | 是 | 烟雾 | % obs/m |
+| sensors.co | number | 否 | 一氧化碳 | ppm |
+| sensors.flame | number | 是 | 火焰传感器 | 0 / 1 |
+| image | HTMLVideoElement / HTMLImageElement / Canvas | 否 | 摄像头或视频帧；规则模式可忽略 | — |
 
-> `flame_height_cm` 是场景脚本给的模拟传感器值，**视觉不估算物理厘米**，见第 6 节。
+量纲与 `data/scenarios-v0.1.json` 完全一致，感知不再另起一套。
 
 ## 2. PerceptionResult（predict 的返回）
 
-`predict()` **永远不抛异常、永远不返回 undefined**，最差也返回 `label: "uncertain"`。
+`predict()` 永远不抛异常、永远不返回 undefined，最差返回 `label: "uncertain"`。
 
-| 字段 | 类型 | 取值 / 说明 |
+| 字段 | 类型 | 说明 |
 |---|---|---|
-| label | string | 见第 3 节，共 9 个值 |
+| label | string | 见第 3 节，共 5 个值 |
 | confidence | number | 0–1 |
 | source | string | `model` / `rule` / `fallback` |
-| reason | string | 人可读，直接进日志 |
-| latencyMs | number | 本次推理耗时（毫秒） |
+| reason | string | 人可读，进日志 |
+| latencyMs | number | 本次推理耗时 |
 
-## 3. label 取值表
+## 3. label 取值表（5 个）
 
-| label | 产出层 | 触发条件（规则模式） | 目标状态 |
+| label | 产出层 | 判定 | 目标状态 |
 |---|---|---|---|
-| none | 规则 | 无火、烟低于阈值 | NORMAL |
-| smoke_thin | 规则 | 3.0 ≤ smoke < 5.0 | WARNING |
-| smoke_dense | 规则 | smoke ≥ 5.0 | WARNING |
-| steam | 模型 | 白色蒸汽、无橙黄核心 | 不升级；触发误报修正 |
-| flame_small | 规则 | 0 < flame_height_cm < 10 | CONFIRM |
-| flame_medium | 规则 | 10 ≤ flame_height_cm < 20 | CONFIRM |
-| flame_spreading | 规则 | 20 ≤ flame_height_cm < 30 | 不撤离 |
-| flame_large | 规则 | flame_height_cm ≥ 30 | EVAC |
-| uncertain | 规则 | 传感器缺失 / 摄像头遮挡 / 置信度 < 0.50 | **状态不变** |
+| none | 模型 / 规则 | 无火、无烟 | NORMAL |
+| smoke | 模型 / 规则 | 烟雾 ≥ 0.06 | WARNING |
+| steam | 仅模型 | 水蒸气 | 保持当前状态；触发误报修正 |
+| flame | 模型 / 规则 | 火焰传感器 = 1，或 conf ≥ 0.70 | CONFIRM |
+| uncertain | 规则 | 传感器缺失 / 遮挡 / conf < 0.50 / 模型未加载 | **状态不变** |
 
-阈值全部可通过 `init(opts)` 覆盖，不写死在代码里。
+## 4. 阈值（与 state.js §DEFAULTS 同一张表）
 
-## 4. 模式与降级
+| 级别 | 条件 |
+|---|---|
+| WARNING | temp ≥ 40℃ 或 smoke ≥ 0.06 或 co ≥ 2ppm 或 视觉 smoke |
+| CONFIRM | flame 传感器 = 1 或 视觉 flame 且 conf ≥ 0.70 或 temp ≥ 120℃ |
+| EVAC | 视觉 flame 且 conf ≥ 0.90 且 temp ≥ 200℃；或 temp ≥ 200℃ 且（smoke ≥ 1.0 或 co ≥ 40） |
+| 回落 | temp < 35℃ 且 smoke < 0.04 且 co < 1 |
+
+感知侧只用**视觉相关**的那几条；温度/CO 的判定归 `state.js`，不重复决策。
+
+## 5. 模式与降级
 
 | 模式 | 行为 |
 |---|---|
-| `rule` | 只用 `sensors`，不依赖模型和网络。P0 演示默认走这个 |
-| `model` | 需要 `image` 且模型已加载；任一不满足 → 自动退回规则，`source` 标 `fallback` |
-| 模型加载失败 | `loadModel()` 的 Promise reject，`source` 变 `fallback`，**不得静默**，须 emit `perception:degraded` |
+| `rule` | 只用 sensors，不依赖模型和网络。P0 默认 |
+| `model` | 需要 image 且模型已加载；任一不满足自动退回规则，`source = fallback` |
+| 加载失败 | `loadModel()` reject，emit `perception:degraded`，**不得静默** |
 
-切换：`setMode("model" | "rule")`，UI 据此显示 MODEL / RULE 徽标。
-
-## 5. 状态映射（草稿，待集成确认）
+## 6. 状态映射
 
 | label | state |
 |---|---|
 | none | NORMAL |
 | steam | 保持当前状态 |
-| smoke_thin / smoke_dense | WARNING |
-| flame_small / flame_medium | CONFIRM |
-| flame_spreading | CONFIRM（不升级） |
-| flame_large | EVAC |
+| smoke | WARNING |
+| flame | CONFIRM（是否 EVAC 由 state.js 的传感器条件决定） |
 | uncertain | 保持当前状态 |
 
-> 状态机只认 `label` + `confidence`；**防抖（连续 N 次采样命中）由 state.js 负责**，感知模块不做时间窗口，避免两边各算一遍。
+> 状态机只认 label + confidence；**防抖（连续 N 次采样命中）由 state.js 负责**。
 
-## 6. 已知限制（答辩要主动讲）
+## 7. 验证结果（2026-12-13）
 
-1. **规则版分不出蒸汽**。蒸汽和爆炒油烟在 `smoke`/`temp` 上几乎一样，规则模式只能报 `smoke_thin`。所以场景 `S1-P0-OIL-901`（误报分支）**必须靠模型**，规则模式下这条分支跑不出“误报”结论。
-2. **火焰高度来自传感器，不是视觉测量**。无标定摄像头换算厘米是伪精度。
-3. 4 级火焰在模型模式下暂未实现面积合成，先按置信度分档（阶段 3 补）。
+用规则版跑 `data/scenarios-v0.1.json` 全部 8 帧，与场景表期望的 vision.label 对比：
 
-## 7. 未决项（等回复后更新）
+| 场景 | 帧数 | 一致 |
+|---|---|---|
+| kitchen_oil | 8 | 8/8 |
 
-- [ ] 集成：`frame.image` 字段名与类型定稿，并补 `vision.source` / `vision.latencyMs`
-- [ ] 集成：防抖参数放 state.js，取值回填本文档
-- [ ] 验证：9 个 label 与 0.70 / 0.50 双阈值确认（12/1）
-- [ ] 验证：`steam` 与 `smoke_thin` 的仲裁规则
+**8/8 一致，0 例外。**（2026-12-19 第二场景已撤，原 16 帧中 powerbank 8 帧删除）
+
+## 8. 已知限制
+
+1. **火焰不分级**。只有 `flame` 一个值。
+2. **烟雾不分浓淡**。只有 `smoke` 一个值。
+3. **规则版分不出蒸汽**。蒸汽和油烟在传感器上几乎一样，901 分支必须靠模型。
+4. **模型未接入主流程**。当前 `index.html` 只加载 state.js / voice.js / app.js，视觉值来自场景脚本；模型用于 `tests/model.html` 的单独验证。接入需要图像源（摄像头或轮播图），待前端确认。
+5. **蒸汽训练样本只有 13 张**，且全部同容器同背景。
+
+## 9. 未决项
+
+- [ ] 集成：`frame.image` 字段名与类型定稿（接入模型前置条件）
+- [ ] 集成：`vision` 补 `source` / `latencyMs`
+- [ ] 前端：主流程接入模型，需要先有图像源

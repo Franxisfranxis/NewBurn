@@ -20,20 +20,55 @@
 
 ```
 index.html                五区骨架
+tests.html                走通骨架自测：状态序列断言 + 主流程六项
 styles.css                全部样式，含状态配色
 start.bat                 Windows 一键本地预览
+DEMO_CONTRACT.md          演示契约：唯一场景、状态、指令、3 分钟怎么演、P0/P1/P2
+src/state.js              状态机 FSM：全项目唯一能决定 state 的地方
 src/voice.js              语音引擎（指令与语音）
 src/app.js                界面主逻辑：唯一写 DOM 的 render(state)
+src/perception.js         感知与模型（规则版 / TF.js 模型 / 降级）
 data/prompts.json         指令清单（指令与语音）
 data/scenarios-v0.1.json  演示场景时间轴（界面与可视化）
-docs/contracts.md         接口契约 v0.1
+docs/contracts.md         接口契约 v1.0：frame / scenario / prompt / event 四结构
 docs/ui-contract.md       界面合同：state / frame / prompt / event 四个字段表
+docs/cadence.md           每周节奏手册：查进度、合并五步、卡壳处理
+docs/runbook.md           演示当天运行手册 + 故障 10 秒预案
+docs/backup-matrix.md     备份矩阵 + 六行交接模板
+docs/TEST_REPORT.md       硬化与测试报告（模板，阶段 5 填）
+docs/DECISIONS.md         决策记录
 docs/demo-script.md       90 秒演示脚本 + 翻车预案 + 彩排清单
 docs/handoff.md           交接包
-assets/audio/             指令音频（WAV 母版 + MP3，待补）
+docs/role-scenarios/       历史交接材料（S1 阶段，只读，不要改）
+assets/audio/             指令音频（WAV 母版 + MP3）
+
+tests/index.html          测试入口索引：四个入口各测什么、怎么跑
+tests/voice.html          语音模块测试：单条播报 + 三组自动序列
+tests/model.html          感知模型测试：加载 TF.js 模型，选图看分类
+tests/fault-probe.html    自动探针：驱动主界面到指定毫秒并抓 DOM（脚本用）
 ```
 
-## 快捷键
+## 四个测试页怎么选
+
+| 入口 | 测什么 | 谁点 |
+|---|---|---|
+| `tests.html`（根目录） | 集成层：状态机 15 条断言 + 主流程六项 | 点开自动跑 |
+| `tests/voice.html` | 语音：优先级、打断、重复、过期 | 人点，先解锁声音 |
+| `tests/model.html` | 感知：模型能不能加载、分类对不对 | 人点，先加载模型 |
+| `tests/fault-probe.html` | 自动探针，输出 JSON 给脚本抓 | 机器 |
+
+详细说明见 `tests/index.html`。
+
+## 网址参数（彩排与排障用）
+
+| 参数 | 作用 |
+|---|---|
+| `?t=33000` | 直接跳到第 33 秒（撤离段） |
+| `?fsm=off` | 停用状态机，状态改回直读场景帧 |
+| `?model=off` | 停用视觉模型，感知走规则版 |
+| `?novision=1` | 故障注入：强制视觉不可用，3 秒后转 FAULT |
+
+这些都是**降级开关**，不是修复。现场用完之后要记进 `docs/DECISIONS.md`。
 
 | 键 | 作用 |
 |---|---|
@@ -48,19 +83,23 @@ assets/audio/             指令音频（WAV 母版 + MP3，待补）
 | 模块 | 状态 | 负责人 |
 |---|---|---|
 | 界面与可视化 | 五区 + 播放器 + 降级，可用 | — |
-| 语音引擎 | 阶段 1 stub：优先级 / 重复 / 过期已实现，**真实播放待阶段 4** | — |
-| 指令文案 | 四条已定；`confirm_oil` 改为立项说明原话，待安全确认 | — |
-| 音频 | 未提交（`assets/audio/` 为空） | — |
-| 状态机 state.js | 未提交，界面暂用 `data/scenarios-v0.1.json` 驱动 | — |
-| 感知与模型 | 未提交，界面用模拟数据 | — |
+| 状态机 state.js | **已接入**：五态、级联不跳级、降级滞回、FAULT 锁死；`tests.html` 15 条断言全绿 | 集成与节奏 |
+| 语音引擎 | **真实播放已启用**（能力位 + preload 已补），失败自动退到「大字 + 字幕」 | — |
+| 指令文案 | 五条定稿；`confirm_oil` 仍缺安全审查正式签字 | — |
+| 音频 | 5 条 MP3/WAV 已提交 | — |
+| 感知与模型 | TF.js 模型 + 规则版 + 降级，已提交 | — |
+| 集成文档 | `DEMO_CONTRACT.md`、`docs/contracts.md` v1.0、`cadence`、`runbook`、`backup-matrix`、`TEST_REPORT` 已就位 | 集成与节奏 |
 
 > 表格里「负责人」一栏请各自补上。
 
 ## 已知限制
 
-- **无音频时界面会显示「静音 · 待接入」**：这是 `src/voice.js` 尚未声明
-  `capabilities.audio` 导致的。阶段 4 完成后在 voice.js 里加一句
-  `VoicePrompt.capabilities = { audio: true };`，界面会自动切回正常播报状态，不用改 UI。
+- **播报失败时显示「播报失败 · 请看大字」是正常降级**：浏览器没有用户手势时会拒绝
+  自动播放（`NotAllowedError`），现场必须先点一次「开始演示」再讲。点了还不响，
+  检查系统输出设备与外接音箱，不要现场排查代码。
+- **阈值有两套口径**：`src/state.js` 用 40℃ / 0.06 / 2ppm（对齐场景数据），
+  `src/perception.js` 用 240℃ / 3.0（感知模块自己的默认值）。两套并存是已知冲突，
+  登记在 `docs/contracts.md` §7，等感知与模型给权威口径后只改一处。
 - 摄像头画面为占位块。放入实拍截图后，改 `styles.css` 中 `.camera` 的
   `background-image: url("assets/frame.jpg")` 即可。
 - 场景时间轴目前只有一个「厨房油锅起火」，插播/回放/倍速不在本期范围。

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>语音模块测试 · voice.js</title>
+<!--
+  合并自原来的 voice-test.html（手动单条播报）与 voice-sequence.html（自动三场景）。
+  两者原来是同一套样板：加载 voice.js → fetch prompts.json → init + preload → 监听四个事件 → 打日志。
+  合并后只留一份样板，两组测试并排放在同一页。
+
+  用法：先点「解锁声音」（浏览器要求用户手势才能播放），再点单条或场景按钮。
+  与主界面共用 src/voice.js，不模拟、不打桩。
+-->
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --line:#2a2f3a; --txt:#e8eaed; --dim:#9aa4b2;
+          --ok:#3ddc84; --warn:#ffb020; --bad:#ff5252; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--txt);
+         font:14px/1.65 system-ui, "Microsoft YaHei", sans-serif; max-width:1000px; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:26px 0 10px; padding-left:9px; border-left:3px solid #2b6ef3; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:16px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  button { font-size:14px; padding:8px 14px; cursor:pointer; border-radius:7px;
+           background:#232833; color:var(--txt); border:1px solid var(--line); }
+  button:hover { background:#2b303c; }
+  button.primary { background:#2b6ef3; color:#fff; border-color:#2b6ef3; }
+  button.scene { background:#1f4fa8; color:#fff; border-color:#1f4fa8; }
+  button:disabled { opacity:.45; cursor:default; }
+  table { border-collapse:collapse; font-size:12.5px; margin:8px 0 14px; }
+  th, td { border:1px solid var(--line); padding:5px 10px; text-align:left; }
+  th { background:var(--card); color:var(--dim); font-weight:400; }
+  #log { background:#0b0d11; color:#c9d1d9; padding:12px; height:300px; overflow:auto;
+         font-size:12px; border-radius:8px; border:1px solid var(--line); white-space:pre-wrap; }
+  .status { color:var(--dim); font-size:13px; margin:8px 0; }
+  .status.ok { color:var(--ok); } .status.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+
+<h1>语音模块测试 · voice.js</h1>
+<div class="sub">与主界面共用同一个 <code>src/voice.js</code>，不打桩。先解锁，再点指令或跑场景。</div>
+
+<div class="bar">
+  <button id="unlock" class="primary">① 解锁声音</button>
+  <button id="stop">stop()</button>
+  <button id="reset">resetState()</button>
+</div>
+<div class="status" id="status">正在加载指令清单…</div>
+
+<h2>单条播报（点一条，看优先级 / 打断 / 降级）</h2>
+<div class="bar" id="btns"></div>
+
+<h2>自动序列（按时间轴自己触发，别关页面）</h2>
+<div class="bar">
+  <button class="scene" data-scene="s1">① 基本序列 NORMAL→WARNING→CONFIRM→EVAC</button>
+  <button class="scene" data-scene="s2">② 重复抑制（同一状态 2 秒内再触发）</button>
+  <button class="scene" data-scene="s3">③ 过期抑制（11 秒后再触发 WARNING）</button>
+  <button id="halt">停止并清空</button>
+</div>
+
+<table>
+  <tr><th>场景</th><th>时刻</th><th>应有行为</th></tr>
+  <tr><td>① 基本序列</td><td>2s / 6s / 10s</td><td>依次播 WARNING、CONFIRM、EVAC；EVAC 应打断前一句</td></tr>
+  <tr><td>② 重复抑制</td><td>0s / 3s / 9s</td><td>0s 播；3s 不播（repeatSec=7）；9s 又播</td></tr>
+  <tr><td>③ 过期抑制</td><td>0s / 11s</td><td>0s 播；11s 不播（expireSec=10，已过期）</td></tr>
+</table>
+
+<h2>事件日志</h2>
+<pre id="log"></pre>
+
+<script src="../src/voice.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var logEl = document.getElementById('log');
+  var statusEl = document.getElementById('status');
+  var timers = [];
+
+  function logLine(s) {
+    logEl.textContent += s + '\n';
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function stamp() {
+    return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  }
+
+  ['voice:play', 'voice:end', 'voice:stop', 'voice:degraded', 'voice:unlock'].forEach(function (n) {
+    window.addEventListener(n, function (e) {
+      logLine('[' + stamp() + '] ' + n + ' ' + JSON.stringify(e.detail));
+    });
+  });
+
+  /* 自动场景表：t 是秒 */
+  var SCEN = {
+    s1: [
+      { t: 0,  label: 'NORMAL（无播报）', id: null },
+      { t: 2,  label: 'WARNING',          id: 'warn_oil' },
+      { t: 6,  label: 'CONFIRM',          id: 'confirm_oil' },
+      { t: 10, label: 'EVAC',             id: 'evac_now' }
+    ],
+    s2: [
+      { t: 0, label: 'WARNING 第 1 次',      id: 'warn_oil' },
+      { t: 3, label: 'WARNING 第 2 次(3s)', id: 'warn_oil' },
+      { t: 9, label: 'WARNING 第 3 次(9s)', id: 'warn_oil' }
+    ],
+    s3: [
+      { t: 0,  label: 'WARNING 第 1 次',   id: 'warn_oil' },
+      { t: 11, label: 'WARNING（11s 后）', id: 'warn_oil' }
+    ]
+  };
+
+  function clearTimers() {
+    timers.forEach(function (id) { clearTimeout(id); });
+    timers = [];
+  }
+
+  function runScenario(key) {
+    clearTimers();
+    VoicePrompt.resetState();
+    logLine('===== 开始场景 ' + key + ' =====');
+    var start = Date.now();
+
+    SCEN[key].forEach(function (step) {
+      timers.push(setTimeout(function () {
+        var el = ((Date.now() - start) / 1000).toFixed(2);
+        if (!step.id) {
+          logLine('t=' + el + 's ' + step.label);
+          return;
+        }
+        var ok = VoicePrompt.speak(step.id);
+        logLine('t=' + el + 's ' + step.label + ' → speak(' + step.id + ') = ' + ok);
+      }, step.t * 1000));
+    });
+
+    var last = 0;
+    SCEN[key].forEach(function (s) { if (s.t > last) last = s.t; });
+    timers.push(setTimeout(function () {
+      logLine('===== 场景 ' + key + ' 结束 =====');
+    }, (last + 2) * 1000));
+  }
+
+  /* 按钮不等 preload：音频慢或加载失败时也该能点，点了才知道降级成什么样 */
+  function renderButtons() {
+    var box = document.getElementById('btns');
+    box.innerHTML = '';
+    VoicePrompt._state.order.forEach(function (id) {
+      var p = VoicePrompt._state.prompts[id];
+      var b = document.createElement('button');
+      b.textContent = p.state + ' · ' + p.text;
+      b.onclick = function () {
+        var ok = VoicePrompt.speak(id);
+        logLine('speak(' + id + ') → ' + ok);
+      };
+      box.appendChild(b);
+    });
+  }
+
+  /* ---- 启动：加载清单 → 生成按钮 → 预热 ---- */
+
+  fetch('../data/prompts.json', { cache: 'no-store' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('prompts.json 返回 ' + r.status + '（要用本地服务器打开）');
+      return r.json();
+    })
+    .then(function (list) {
+      VoicePrompt.init(list, '..');
+      logLine('init: ' + list.length + ' prompts');
+      renderButtons();
+      statusEl.textContent = '指令已就绪（' + list.length + ' 条），正在预热音频…';
+      statusEl.className = 'status';
+      return VoicePrompt.preload();
+    })
+    .then(function () {
+      logLine('preload 完成');
+      statusEl.textContent = '就绪 · ' + VoicePrompt._state.order.length + ' 条指令已预热';
+      statusEl.className = 'status ok';
+    })
+    .catch(function (e) {
+      statusEl.textContent = '加载失败：' + e.message;
+      statusEl.className = 'status bad';
+      logLine('ERR ' + e.message);
+    });
+
+  document.getElementById('unlock').onclick = function () {
+    VoicePrompt.unlock();
+    logLine('unlock 调用');
+  };
+  document.getElementById('stop').onclick = function () {
+    VoicePrompt.stop('manual');
+  };
+  document.getElementById('reset').onclick = function () {
+    VoicePrompt.resetState();
+    logLine('resetState');
+  };
+  document.getElementById('halt').onclick = function () {
+    clearTimers();
+    VoicePrompt.stop('halt');
+    logLine('已停止');
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-scene]'), function (b) {
+    b.onclick = function () {
+      VoicePrompt.unlock();
+      runScenario(b.getAttribute('data-scene'));
+    };
+  });
+})();
+</script>
+</body>
+</html>

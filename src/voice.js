@@ -31,8 +31,9 @@
       el.preload = 'auto';
       el.addEventListener('error', function () {
         state.failed[id] = true;
-        log('音频加载失败', id);
-        emit('voice:degraded', { promptId: id, reason: 'load-error' });
+        /* 预加载失败只记账，不立刻发 degraded：
+           待机时就显示「播报失败」会让观众困惑，正确的降级时机是「真的该播却播不出来」。 */
+        console.warn('[voice] 音频预加载失败，播到时将降级到字幕：', id);
       });
       el.addEventListener('ended', function () {
         if (state.current && state.current.id === id) {
@@ -129,6 +130,10 @@
     stop('reset');
     state.lastPlayedAt = {}; state.firstTriggeredAt = {};
   }
-  global.VoicePrompt = {
-    capabilities: { audio: true }, init: init, preload: preload, unlock: unlock, speak: speak, stop: stop, resetState: resetState, _state: state };
+  global.VoicePrompt = { init: init, preload: preload, unlock: unlock, speak: speak, stop: stop, resetState: resetState, _state: state };
+
+  /* 能力声明：界面靠这个位决定显示「静音 · 待接入」还是正常播报状态。
+     音频文件与真实播放都就位了才置 true；换回 stub 版本时必须删掉这一行，
+     否则界面会在没声音时假装一切正常——那比降级更危险。 */
+  global.VoicePrompt.capabilities = { audio: true };
 })(window);

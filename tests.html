@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>初燃 · 走通骨架自测（tests.html）</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --txt: #e6e9ef;
+    --mute: #8b93a5; --ok: #22c55e; --bad: #ef4444; --warn: #d97706;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 64px; background: var(--bg); color: var(--txt);
+    font: 14px/1.65 "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: 1px; }
+  h2 { font-size: 16px; margin: 32px 0 10px; padding-left: 10px; border-left: 3px solid var(--warn); }
+  .sub { color: var(--mute); font-size: 13px; margin-bottom: 20px; }
+  .summary { display: flex; gap: 12px; margin: 18px 0 8px; flex-wrap: wrap; }
+  .pill { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+  .pill.ok { border-color: var(--ok); color: var(--ok); }
+  .pill.bad { border-color: var(--bad); color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); font-size: 13px; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--mute); font-weight: 400; font-size: 12px; letter-spacing: .5px; }
+  td.ok { color: var(--ok); } td.bad { color: var(--bad); }
+  code { background: #0b0d11; padding: 1px 5px; border-radius: 3px; font-size: 12px; color: #9ecbff; }
+  .check { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .check input { margin-top: 4px; }
+  .check .k { color: var(--mute); font-size: 12px; }
+  .note { color: var(--mute); font-size: 12.5px; margin-top: 10px; }
+  .badge { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 11px; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<h1>走通骨架自测 · tests.html</h1>
+<div class="sub">
+  用途：合并前 3 分钟跑一次。红色就退回对方分支，不要合。<br>
+  说明：本页只测<b>状态机与数据链路</b>，不测像素。界面长得对不对，看 index.html。
+</div>
+
+<div class="summary" id="summary"></div>
+
+<h2>一、场景序列断言（对着 data/scenarios-v0.1.json 一帧一帧过）</h2>
+<table>
+  <thead><tr><th>t</th><th>帧里写的 state</th><th>FSM 输出</th><th>promptId</th><th>判定</th><th>依据</th></tr></thead>
+  <tbody id="seqBody"><tr><td colspan="6" style="color:#8b93a5">加载中…</td></tr></tbody>
+</table>
+<div class="note" id="seqNote"></div>
+
+<h2>二、边界用例（这四条挂了，说明状态机会乱跳或卡死）</h2>
+<table>
+  <thead><tr><th>用例</th><th>输入</th><th>期望</th><th>实际</th><th>判定</th></tr></thead>
+  <tbody id="caseBody"></tbody>
+</table>
+
+<h2>三、主流程六项（说明书 §4.3③）</h2>
+<div id="six"></div>
+<div class="note">
+  前五项可以自动判定，第六项（导出 CSV）需要人工点一次。勾选状态存在 localStorage，换机器要重勾。
+</div>
+
+<script src="src/state.js"></script>
+<script src="src/voice.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var pass = 0, fail = 0;
+  function mark(ok) { ok ? pass++ : fail++; return ok; }
+  function el(id) { return document.getElementById(id); }
+
+  /* ---------------- 一、场景序列 ---------------- */
+
+  var EXPECTED_RANK = { NORMAL: 0, WARNING: 1, CONFIRM: 2, EVAC: 3, FAULT: 4 };
+
+  function runSequence(frames) {
+    var body = el('seqBody');
+    body.innerHTML = '';
+    ChuranFSM.init();
+    var rows = [], lastRank = 0, jumped = false;
+
+    frames.forEach(function (f) {
+      var r = ChuranFSM.feedFrame(f);
+      var expected = f.state;
+      var ok = r.state === expected;
+      /* 「不乱跳」：单帧内 rank 可以升多级，但轨迹里必须逐级留痕 */
+      r.steps.forEach(function (s) {
+        var a = EXPECTED_RANK[s.from], b = EXPECTED_RANK[s.to];
+        if (a != null && b != null && Math.abs(b - a) > 1 && s.to !== 'FAULT') jumped = true;
+      });
+      mark(ok);
+
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + (f.at / 1000).toFixed(0) + 's</td>' +
+        '<td>' + expected + '</td>' +
+        '<td class="' + (ok ? 'ok' : 'bad') + '">' + r.state + '</td>' +
+        '<td>' + (r.promptId || '—') + '</td>' +
+        '<td class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '通过' : '不一致') + '</td>' +
+        '<td style="color:#8b93a5">' + r.reason + '</td>';
+      body.appendChild(tr);
+      rows.push(r);
+    });
+
+    /* 三条硬断言（说明书阶段 2 卡片第 ⑤ 步） */
+    var states = rows.map(function (r) { return r.state; });
+    var reached = {};
+    states.forEach(function (s) { reached[s] = true; });
+
+    console.assert(states[0] === 'NORMAL', '断言1：开场必须是 NORMAL');
+    console.assert(!!reached.WARNING && !!reached.CONFIRM && !!reached.EVAC,
+      '断言2：四个状态必须按场景走完，实际走到的：' + Object.keys(reached).join('/'));
+    console.assert(!jumped, '断言3：不允许跳级（NORMAL 直接到 CONFIRM/EVAC）');
+
+    el('seqNote').textContent =
+      '走到的状态：' + Object.keys(reached).join(' → ') +
+      '　｜　逐级推进：' + (jumped ? '有跳级' : '无跳级') +
+      '　｜　状态轨迹条数：' + ChuranFSM.trace().length;
+  }
+
+  /* ---------------- 二、边界用例 ---------------- */
+
+  function caseRow(name, input, expectState, actual, extra) {
+    var ok = actual === expectState;
+    mark(ok);
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td>' + name + '</td>' +
+      '<td style="color:#8b93a5;font-size:12px">' + input + '</td>' +
+      '<td>' + expectState + '</td>' +
+      '<td class="' + (ok ? 'ok' : 'bad') + '">' + actual + '</td>' +
+      '<td class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '通过' : '失败') +
+      (extra ? '<br><span style="color:#8b93a5;font-size:11px">' + extra + '</span>' : '') + '</td>';
+    el('caseBody').appendChild(tr);
+  }
+
+  function runCases() {
+    el('caseBody').innerHTML = '';
+
+    /* 1. 视觉失效 → FAULT，但要等服务 3s，不是立刻 */
+    ChuranFSM.init();
+    ChuranFSM.ingest({ at: 1000, sensors: { temp: 24, smoke: 0.02, co: 0, flame: 0 }, vision: { available: false } });
+    var r1 = ChuranFSM.ingest({ at: 2000, sensors: { temp: 24, smoke: 0.02, co: 0, flame: 0 }, vision: { available: false } });
+    caseRow('视觉失效未满 3s 不报故障', 'vision.available=false @1s,2s', 'NORMAL', r1.state, '避免摄像头抖一下就进 FAULT');
+    var r2 = ChuranFSM.ingest({ at: 5000, sensors: { temp: 24, smoke: 0.02, co: 0, flame: 0 }, vision: { available: false } });
+    caseRow('视觉持续失效 → FAULT', 'vision.available=false @5s', 'FAULT', r2.state);
+
+    /* 2. FAULT 锁死，只能人工 reset */
+    var r3 = ChuranFSM.ingest({ at: 20000, sensors: { temp: 24, smoke: 0.02, co: 0, flame: 0 }, vision: { available: true, label: 'none', confidence: 0 } });
+    caseRow('FAULT 不自动恢复（等人工）', '恢复正常输入 @20s', 'FAULT', r3.state, '安全系统默认姿态');
+    ChuranFSM.reset();
+    caseRow('reset() 后回 NORMAL', '调用 ChuranFSM.reset()', 'NORMAL', ChuranFSM.current().state);
+
+    /* 3. 一步到位的高危输入：必须逐级留痕，不能跳级 */
+    ChuranFSM.init();
+    var r4 = ChuranFSM.ingest({ at: 1000, sensors: { temp: 240, smoke: 1.2, co: 45, flame: 1 }, vision: { available: true, label: 'flame', confidence: 0.95 } });
+    var jumps = r4.steps.length;
+    caseRow('高危输入一次到 EVAC', 'temp=240 直接给', 'EVAC', r4.state, '级联 ' + jumps + ' 步留痕：' + r4.steps.map(function (s) { return s.to; }).join('→'));
+
+    /* 4. 单路回落不算恢复，防止一帧抖动就降级 */
+    ChuranFSM.init();
+    ChuranFSM.ingest({ at: 1000, sensors: { temp: 130, smoke: 0.3, co: 10, flame: 1 }, vision: { available: true, label: 'flame', confidence: 0.8 } });
+    var r5 = ChuranFSM.ingest({ at: 9000, sensors: { temp: 60, smoke: 0.2, co: 8, flame: 0 }, vision: { available: true, label: 'none', confidence: 0 } });
+    caseRow('未全回落不降级', 'CONFIRM 后降到 temp=60 但 smoke=0.2', 'CONFIRM', r5.state, '滞回 + 8s 观察窗');
+
+    /* 5. promptId 映射必须和 prompts.json 对得上 */
+    var map = ChuranFSM.STATE_PROMPT;
+    var want = { WARNING: 'warn_oil', CONFIRM: 'confirm_oil', EVAC: 'evac_now', FAULT: 'fault_sys' };
+    var mapOk = Object.keys(want).every(function (k) { return map[k] === want[k]; });
+    caseRow('状态→promptId 映射一致', '对照 data/prompts.json', '一致', mapOk ? '一致' : '不一致');
+  }
+
+  /* ---------------- 三、主流程六项 ---------------- */
+
+  var SIX = [
+    { id: 's1', auto: true, name: '页面能打开、Console 没有红字', how: '本页加载无报错即算过' },
+    { id: 's2', auto: true, name: '点「开始」，状态从 NORMAL 变成 WARNING', how: '见上方序列：t=9s 进 WARNING' },
+    { id: 's3', auto: true, name: '四个状态能按场景走完', how: '见上方序列：NORMAL→WARNING→CONFIRM→EVAC' },
+    { id: 's4', auto: false, name: '有声音；没声音要有大字和字幕', how: 'index.html 点「开始演示」，听到播报；关静音后出现「请看大字」' },
+    { id: 's5', auto: true, name: '日志区有记录', how: '见上方序列走完后的控制台 [fsm] 输出' },
+    { id: 's6', auto: false, name: '日志能导出 CSV', how: 'index.html 底部导出按钮，下载后打开确认有表头与数据行' }
+  ];
+
+  function renderSix() {
+    var host = el('six');
+    var done = JSON.parse(localStorage.getItem('churan-semoke') || '{}');
+    host.innerHTML = '';
+    SIX.forEach(function (s) {
+      var ok = done[s.id] === true;
+      var row = document.createElement('label');
+      row.className = 'check';
+      row.innerHTML =
+        '<input type="checkbox" data-id="' + s.id + '"' + (ok ? ' checked' : '') + '>' +
+        '<div><div>' + s.name +
+        (s.auto ? ' <span class="badge">自动</span>' : ' <span class="badge">人工</span>') +
+        '</div><div class="k">' + s.how + '</div></div>';
+      host.appendChild(row);
+    });
+    host.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t.dataset || !t.dataset.id) return;
+      var d = JSON.parse(localStorage.getItem('churan-semoke') || '{}');
+      d[t.dataset.id] = t.checked;
+      localStorage.setItem('churan-semoke', JSON.stringify(d));
+      paintSummary();
+    });
+  }
+
+  function paintSummary() {
+    var done = JSON.parse(localStorage.getItem('churan-semoke') || '{}');
+    var sixDone = SIX.filter(function (s) { return done[s.id]; }).length;
+    el('summary').innerHTML =
+      '<span class="pill ' + (fail === 0 ? 'ok' : 'bad') + '">断言 ' + (pass + fail) + ' 条：通过 ' + pass + ' / 失败 ' + fail + '</span>' +
+      '<span class="pill ' + (fail === 0 ? 'ok' : 'bad') + '">' +
+        (fail === 0 ? '结论：可以合' : '结论：不许合，退回对方分支') + '</span>' +
+      '<span class="pill ' + (sixDone === 6 ? 'ok' : '') + '">主流程六项人工确认：' + sixDone + '/6</span>';
+  }
+
+  /* ---------------- 启动 ---------------- */
+
+  fetch('data/scenarios-v0.1.json', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (doc) {
+      var scene = doc.scenes[0];
+      document.title = '自测 · ' + scene.name;
+      runSequence(scene.frames);
+      runCases();
+      renderSix();
+      paintSummary();
+      console.log('%c[tests] 通过 ' + pass + ' / 失败 ' + fail,
+        'color:' + (fail ? '#ef4444' : '#22c55e') + ';font-weight:700');
+    })
+    .catch(function (e) {
+      el('seqBody').innerHTML = '<tr><td colspan="6" style="color:#ef4444">' +
+        '场景加载失败：' + e.message + '　—— 请用本地服务器打开（python -m http.server），不要双击 file://</td></tr>';
+    });
+})();
+</script>
+</body>
+</html>

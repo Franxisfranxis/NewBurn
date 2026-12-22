@@ -1,0 +1,84 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>故障测试探针</title></head>
+<!--
+  故障测试探针 · 仅供自动化测试使用，不是产品页面，不要放进演示路径。
+
+  用途：在无头浏览器里驱动 index.html 到指定时间点，抓取界面真实渲染结果。
+  为什么需要它：headless 不驱动 requestAnimationFrame，点不了按钮、播放不走，
+  只能通过 __churan.seek(ms) 确定性推进时间，结果可复现（同一用例连跑 3 次必须完全一致）。
+
+  用法（注意 dst 是相对 tests/ 的路径，所以是 ../index.html）：
+    tests/fault-probe.html?dst=../index.html&times=0,9000,18000,33000
+    tests/fault-probe.html?dst=..%2Findex.html%3Fnovision%3D1&times=20000,23000,26000
+
+  输出：页面顶部的 pre 块里一行 JSON，含每帧的 state / badge / instr / voice / events / bootError。
+  实测记录见 docs/fault-injection-20261209.md。
+-->
+<body>
+<pre id="out">PENDING</pre>
+<iframe id="fr" style="width:1600px;height:900px;border:0"></iframe>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var dst = q.get('dst');
+  var times = (q.get('times') || '0').split(',').map(Number);
+  var fr = document.getElementById('fr');
+  var out = document.getElementById('out');
+  var t0 = Date.now();
+
+  function txt(doc, id) {
+    var n = doc.getElementById(id);
+    return n ? (n.textContent || '').trim() : '!MISSING';
+  }
+
+  function bootErr(doc) {
+    var n = doc.querySelector('.boot-error');
+    return n ? (n.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120) : null;
+  }
+
+  function poll() {
+    var w = fr.contentWindow, d = fr.contentDocument;
+    if (!d) return later();
+    if (!w.__churan) {
+      if (Date.now() - t0 > 6000) {
+        out.textContent = 'BOOT_TIMEOUT ' + JSON.stringify({
+          bootError: bootErr(d),
+          hasApp: !!d.getElementById('app'),
+          fsm: !!w.ChuranFSM
+        });
+        return;
+      }
+      return later();
+    }
+
+    var rows = [];
+    times.forEach(function (ms) {
+      var ret = w.__churan.seek(ms);
+      rows.push({
+        at: ms,
+        seekRet: ret,
+        state: d.getElementById('app').getAttribute('data-state'),
+        badge: txt(d, 'stateBadge'),
+        instr: txt(d, 'instructionText'),
+        voice: txt(d, 'voicePill'),
+        clock: txt(d, 'clock'),
+        events: d.querySelectorAll('#timeline .ev').length,
+        bootError: bootErr(d)
+      });
+    });
+
+    out.textContent = 'OK ' + JSON.stringify({
+      fsmOn: w.__churan.fsmOn,
+      hasFsm: !!w.__churan.fsm,
+      validation: w.__churan.validation,
+      rows: rows
+    });
+  }
+
+  function later() { setTimeout(poll, 120); }
+
+  fr.onload = function () { setTimeout(poll, 200); };
+  fr.src = dst;
+})();
+</script>
+</body></html>
