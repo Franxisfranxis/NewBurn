@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>初燃 · 界面与可视化</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -17,7 +18,8 @@
       <div class="scene-tabs" id="sceneTabs"></div>
       <button id="btnPlay" class="btn btn-primary">开始演示</button>
       <button id="btnReset" class="btn">重置</button>
-      <span class="mode-tag">演示模式</span>
+      <button id="btnAI" class="btn" aria-pressed="false" title="仅分类当前照片，不改变模拟报警">AI 识图</button>
+      <span class="mode-tag">模拟数据回放</span>
       <span class="clock" id="clock">00:00</span>
     </div>
   </header>
@@ -37,11 +39,11 @@
     <!-- 中：视觉 -->
     <section class="zone-center">
       <div class="camera" id="camera">
-        <img id="cameraImg" class="camera-img" src="assets/camera-placeholder.svg" alt="示意画面：厨房场景轮播（非实时画面）" width="900" height="560">
+        <img id="cameraImg" class="camera-img" src="assets/camera-placeholder.svg" alt="厨房静态示意图，非摄像头输入" width="900" height="560">
         <div class="camera-grid"></div>
         <div class="camera-hud hud-tl" id="camLabel">CAM-01</div>
         <div class="camera-hud hud-tr" id="camTime">00:00</div>
-        <div class="camera-empty">示意画面 · 非实时轮播</div>
+        <div class="camera-empty" id="photoStatus">本地示例 · 非实时</div>
         <div class="camera-badge" id="visionBadge">—</div>
       </div>
       <div class="vision-info" id="visionInfo"></div>
@@ -71,6 +73,7 @@
 
 <script src="src/state.js"></script>
 <script src="src/perception.js"></script>
+<script src="src/ui/gallery.js"></script>
 <script src="src/voice.js"></script>
 <script src="src/app.js"></script>
 </body>

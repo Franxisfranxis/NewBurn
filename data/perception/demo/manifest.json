@@ -1,0 +1,34 @@
+[
+  {
+    "src": "demo_none_1.jpg",
+    "label": "none"
+  },
+  {
+    "src": "demo_none_2.jpg",
+    "label": "none"
+  },
+  {
+    "src": "demo_smoke_1.jpg",
+    "label": "smoke"
+  },
+  {
+    "src": "demo_smoke_2.jpg",
+    "label": "smoke"
+  },
+  {
+    "src": "demo_steam_1.jpg",
+    "label": "steam"
+  },
+  {
+    "src": "demo_steam_2.jpg",
+    "label": "steam"
+  },
+  {
+    "src": "demo_flame_1.jpg",
+    "label": "flame"
+  },
+  {
+    "src": "demo_flame_2.jpg",
+    "label": "flame"
+  }
+]

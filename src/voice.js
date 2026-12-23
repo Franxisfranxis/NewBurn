@@ -4,6 +4,7 @@
 (function (global) {
   'use strict';
   var state = { prompts: {}, order: [], current: null, lastPlayedAt: {}, firstTriggeredAt: {}, audio: {}, failed: {}, basePath: '', unlocked: false };
+  var pending = null;
   function nowSec() { return Date.now() / 1000; }
   function log() { console.log.apply(console, ['[voice]'].concat([].slice.call(arguments))); }
   function emit(name, detail) {
@@ -15,6 +16,8 @@
     return (state.basePath ? state.basePath.replace(/\/$/, '') + '/' : '') + path;
   }
   function init(prompts, basePath) {
+    resetState();
+    state.unlocked = false;
     state.prompts = {}; state.order = []; state.audio = {}; state.failed = {};
     state.basePath = basePath || '';
     (prompts || []).forEach(function (p) {
@@ -30,13 +33,14 @@
       var el = new Audio(resolve(p.audio));
       el.preload = 'auto';
       el.addEventListener('error', function () {
+        if (state.audio[id] !== el) return;
         state.failed[id] = true;
         /* 预加载失败只记账，不立刻发 degraded：
            待机时就显示「播报失败」会让观众困惑，正确的降级时机是「真的该播却播不出来」。 */
         console.warn('[voice] 音频预加载失败，播到时将降级到字幕：', id);
       });
       el.addEventListener('ended', function () {
-        if (state.current && state.current.id === id) {
+        if (state.audio[id] === el && state.current && state.current.id === id) {
           state.current = null;
           emit('voice:end', { promptId: id });
         }
@@ -57,22 +61,14 @@
   }
   function unlock() {
     state.unlocked = true;
-    var keys = Object.keys(state.audio).filter(function (k) { return !state.failed[k]; });
-    if (keys.length) {
-      var el = state.audio[keys[0]];
-      var v = el.volume;
-      el.volume = 0;
-      var pr = el.play();
-      if (pr && pr.then) {
-        pr.then(function () { el.pause(); el.currentTime = 0; el.volume = v; })
-          .catch(function () { el.volume = v; });
-      }
-    }
+    /* 直接在用户手势中重试；不要静音试播首条音频，异步 pause 会截断正式播报。 */
+    if (pending) speak(pending.id);
     log('unlock');
     emit('voice:unlock', {});
     return true;
   }
   function stop(reason) {
+    pending = null;
     if (!state.current) return;
     var cur = state.current;
     var el = state.audio[cur.id];
@@ -82,6 +78,7 @@
     emit('voice:stop', { promptId: cur.id, reason: reason || '' });
   }
   function speak(promptId, opts) {
+    pending = null;
     opts = opts || {};
     var p = state.prompts[promptId];
     if (!p) {
@@ -96,10 +93,10 @@
     }
     var t = nowSec();
     if (!opts.force) {
-      var last = state.lastPlayedAt[promptId] || 0;
-      if (last && (t - last) < (p.repeatSec || 0)) { log('skip repeat', promptId); return false; }
-      var first = state.firstTriggeredAt[promptId] || 0;
-      if (first && p.expireSec && (t - first) > p.expireSec) { log('skip expired', promptId); return false; }
+      var last = state.lastPlayedAt[promptId];
+      if (last != null && (t - last) < (p.repeatSec || 0)) { log('skip repeat', promptId); return false; }
+      var first = state.firstTriggeredAt[promptId];
+      if (first != null && p.expireSec && (t - first) > p.expireSec) { log('skip expired', promptId); return false; }
       if (state.current && isPlaying(state.current) && state.current.priority >= (p.priority || 0)) {
         log('skip lower priority', promptId);
         return false;
@@ -110,20 +107,26 @@
       }
     }
     stop('interrupt');
-    if (!state.firstTriggeredAt[promptId]) state.firstTriggeredAt[promptId] = t;
+    if (state.firstTriggeredAt[promptId] == null) state.firstTriggeredAt[promptId] = t;
     state.lastPlayedAt[promptId] = t;
-    state.current = { id: promptId, priority: p.priority || 0, text: p.text || '' };
+    var entry = state.current = { id: promptId, priority: p.priority || 0, text: p.text || '' };
     emit('voice:play', { promptId: promptId, priority: p.priority, text: p.text });
     var el = state.audio[promptId];
     try { el.currentTime = 0; } catch (e) {}
-    var pr = el.play();
-    if (pr && pr.catch) {
-      pr.catch(function (err) {
-        log('play 失败', promptId, err && err.name);
-        if (state.current && state.current.id === promptId) state.current = null;
-        emit('voice:degraded', { promptId: promptId, reason: (err && err.name) || 'play-error' });
-      });
+    function rejected(err) {
+      /* 旧 play 的拒绝不能覆盖打断、重置或同一 id 的新一轮播报。 */
+      if (state.current !== entry) return;
+      state.current = null;
+      if (err && err.name === 'NotAllowedError') {
+        pending = entry;
+        delete state.lastPlayedAt[promptId]; // 被拒不算已播；保留首次触发时间以检查过期
+      }
+      emit('voice:degraded', { promptId: promptId, reason: (err && err.name) || 'play-error' });
     }
+    try {
+      var pr = el.play();
+      if (pr && pr.catch) pr.catch(rejected);
+    } catch (err) { rejected(err); return false; }
     return true;
   }
   function resetState() {

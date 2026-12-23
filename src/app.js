@@ -50,28 +50,16 @@
     FAULT:   '故障'
   };
 
-  var VISION_LABEL = {
-    none: '无明火', smoke: '疑似烟雾', steam: '蒸汽', flame: '明火', uncertain: '不确定'
-  };
-  var CAMERA_INTERVAL = 800;
-  var CAMERA_STATE_LABEL = {
-    NORMAL: 'none',
-    WARNING: 'smoke',
-    CONFIRM: 'flame',
-    EVAC: 'flame',
-    FAULT: 'flame'
-  };
-
+  var VISION_LABEL = window.PhotoGallery.labels;
   /* ---------- 运行时 ---------- */
 
   var scene = null;
   var scenes = [];         /* data/scenarios 里的全部场景 */
   var promptMap = {};      /* id -> prompt 对象，来自 data/prompts.json */
-  var cameraImagesByLabel = {}; /* 视觉标签 -> data/perception/demo/ 下的示意照片 */
-
   var state = {
     t: 0,
-    frameIndex: 0,
+    bootReady: false, bootError: null,
+    frameIndex: -1,
     frame: null,
     playing: false,
     started: false,
@@ -105,10 +93,7 @@
     novision: new URLSearchParams(location.search).get('novision') === '1'
   };
 
-  /* 感知模块接线（docs/perception-contract.md）：
-     默认开：每个场景帧用 Perception.predict({sensors, image}) 实时算视觉结果，
-     再喂给状态机与界面；?perception=off 回到读场景脚本里的 vision。
-     ?perception=model 会额外加载 tf.min.js 与模型（需要真实图像源，见 enableModelMode）。 */
+  /* 回放只使用模拟规则或脚本。模型测试使用独立页面的用户图片。 */
   var PERCEPTION = (function () {
     var q = new URLSearchParams(location.search).get('perception');
     return { on: q !== 'off' && q !== '0', mode: q === 'model' ? 'model' : 'rule' };
@@ -139,10 +124,14 @@
     });
 
     var frames = (sceneDoc && sceneDoc.scenes && sceneDoc.scenes[0] && sceneDoc.scenes[0].frames) || [];
+    if (!frames.length || frames[0].at !== 0) bad.push('缺少 0ms 首帧');
     var lastAt = -1;
     frames.forEach(function (f, i) {
       if (f.at <= lastAt) bad.push('frames[' + i + '] 的 at 非升序（' + f.at + '）');
       lastAt = f.at;
+      if (!f.sensors || DEFAULT_SENSOR_META.some(function (m) { return !Number.isFinite(f.sensors[m.key]); })) {
+        bad.push('frames[' + i + '] 传感器数据不完整');
+      }
       if (!STATE_LABEL[f.state]) bad.push('frames[' + i + '] 的 state 非法：' + f.state);
       if (f.promptId && !ids[f.promptId]) bad.push('frames[' + i + '] 引用了不存在的 promptId：' + f.promptId);
     });
@@ -195,67 +184,22 @@
     });
   }
 
-  function buildCameraImages(manifest) {
-    var map = {};
-    (manifest || []).forEach(function (item) {
-      if (!item || !item.src) return;
-      var label = item.label || 'none';
-      if (!map[label]) map[label] = [];
-      map[label].push('data/perception/demo/' + item.src);
-    });
-    cameraImagesByLabel = map;
-  }
-
-  /* 主流程的视觉标签来自场景脚本；这里只换示意画面，不做模型推理。
-     同一标签下的照片按演示时间轮换，暂停/重置/跳转都由 state.t 决定。 */
-  function cameraSrcAt(frame, t) {
-    var vision = state.vision || (frame && frame.vision);
-    var label = (vision && vision.available && vision.label) ||
-                CAMERA_STATE_LABEL[state.fsmState] || 'none';
-    var list = cameraImagesByLabel[label] || cameraImagesByLabel.none;
-    if (!list || !list.length) return null;
-    return list[Math.floor(t / CAMERA_INTERVAL) % list.length];
-  }
-
-  /* ?perception=model：按需加载 tf.min.js → 模型 → 切到 model 模式。
-     模型推理需要 frame.image；这里用摄像头区的 <img>（当前是示意画面/示意照片）。
-     加载失败或没有图像时保持规则模式，不阻塞主流程。 */
-  function enableModelMode() {
-    if (!window.Perception) return;
-    function loadModel() {
-      window.Perception.loadModel('data/perception/model/tm/model.json').then(function () {
-        window.Perception.setMode('model');
-        state.perceptionKey = null;
-        console.info('[perception] 模型模式已启用（输入：摄像头区图片）');
-        if (state.frame) { recompute(); render(); }
-      }).catch(function (e) {
-        console.warn('[perception] 模型加载失败，保持规则模式：', e && e.message);
-      });
-    }
-    if (window.tf) { loadModel(); return; }
-    var sc = document.createElement('script');
-    sc.src = 'data/perception/vendor/tf.min.js';
-    sc.onload = loadModel;
-    sc.onerror = function () { console.warn('[perception] tf.min.js 加载失败，保持规则模式'); };
-    document.head.appendChild(sc);
-  }
-
   function boot() {
     Promise.all([
       loadJSON('data/prompts.json'),
-      loadJSON('data/scenarios-v0.1.json'),
-      loadJSON('data/perception/demo/manifest.json').catch(function () { return []; })
+      loadJSON('data/scenarios-v0.1.json')
     ]).then(function (res) {
       var promptList = res[0];
       var sceneDoc = res[1];
 
       promptList.forEach(function (p) { if (p && p.id) promptMap[p.id] = p; });
-      buildCameraImages(res[2]);
+
 
       /* 契约字段校验：docs/contracts.md §5 说这些字段必填，代码就必须真的盯着。
          缺字段不会崩，只会静默变差（比如 priority 缺失 → 退化成 0 → 谁都能打断它），
          这种"看不出来的坏"比直接报错更危险，所以启动时吵一次。 */
       state.validation = validateData(promptList, sceneDoc);
+      if (!state.validation.ok) throw new Error(state.validation.problems.join('；'));
 
       if (window.VoicePrompt) {
         window.VoicePrompt.init(promptList);
@@ -275,10 +219,9 @@
 
       scenes = sceneDoc.scenes;
 
-      /* 感知与模型：默认规则版；模型模式只在 ?perception=model 时加载 */
       if (window.Perception) {
-        window.Perception.init({ modelUrl: 'data/perception/model/tm/model.json' });
-        if (PERCEPTION.on && PERCEPTION.mode === 'model') enableModelMode();
+        window.Perception.init();
+        window.Perception.setMode('rule');
       } else if (PERCEPTION.on) {
         console.warn('[ui] 未找到 Perception，视觉结果继续读场景脚本。');
       }
@@ -301,15 +244,17 @@
       buildSensors(state.sensorMeta);
       buildVisionCells();
       bindVoiceEvents();
+      window.PhotoGallery.init(state, PERCEPTION.mode === 'model');
 
       var jump = parseInt(new URLSearchParams(location.search).get('t'), 10);
-      if (!isNaN(jump)) state.t = Math.max(0, Math.min(jump, scene.duration));
-
-      recompute();
-      render();
+      seek(isNaN(jump) ? 0 : jump);
       fitToWindow();
       window.addEventListener('resize', fitToWindow);
-    }).catch(showBootError);
+      state.bootReady = true;
+    }).catch(function (err) {
+      state.bootError = err.message || String(err);
+      showBootError(err);
+    });
   }
 
   /* ============================================================
@@ -355,10 +300,10 @@
 
   function buildVisionCells() {
     var defs = [
-      { key: 'label', name: '视觉判断' },
-      { key: 'confidence', name: '置信度' },
-      { key: 'latency', name: '推理延迟' },
-      { key: 'unit', name: '推理单元' }
+      { key: 'label', name: '模拟判断' },
+      { key: 'confidence', name: '模拟分值' },
+      { key: 'latency', name: '模拟耗时' },
+      { key: 'unit', name: '判定来源' }
     ];
     el.visionInfo.innerHTML = '';
     defs.forEach(function (d) {
@@ -400,7 +345,7 @@
     scene = scenes[i];
     state.sensorMeta = resolveSensorMeta(scene);
     state.frame = scene.frames[0];
-    state.frameIndex = 0;
+    state.frameIndex = -1;
     state.t = 0;
     state.playing = false;
     state.started = false;
@@ -547,7 +492,7 @@
     return (f && f.vision) || { available: false, label: 'unavailable', confidence: 0, latency: 0 };
   }
 
-  function recompute() {
+  function recompute(silent) {
     var idx = frameIndexAt(state.t);
     var prev = state.frameIndex;
 
@@ -569,20 +514,17 @@
     /* 状态由 src/state.js 决定；?fsm=off 时退回直读场景帧 */
     var f = state.frame;
 
-    /* 感知 → 界面：视觉结果不再只读脚本，而是由 Perception.predict 按当前传感器
-       （模型模式再加图像）算出来；同一帧结果缓存，避免 60fps 重复推理。 */
+    /* 按脚本帧缓存规则结果，不从占位图推理。 */
     var vis = scriptedVision(f);
     if (PERCEPTION.on && window.Perception) {
       try {
-        var pKey = state.sceneIndex + '|' + state.frameIndex + '|' + PERCEPTION.mode + '|' +
-                   (PERCEPTION.mode === 'model' && el.cameraImg ? el.cameraImg.src : '');
+        var pKey = state.sceneIndex + '|' + state.frameIndex;
         if (state.perceptionKey === pKey && state.vision) {
           vis = state.vision;
         } else {
           var pr = window.Perception.predict({
             t_ms: state.t,
-            sensors: f.sensors,
-            image: PERCEPTION.mode === 'model' ? el.cameraImg : undefined
+            sensors: f.sensors
           });
           vis = {
             available: true,
@@ -613,7 +555,7 @@
       state.fsmState = r.state;
       state.fsmReason = r.reason;
       /* 不一致就报一次，不刷屏，也不改变渲染——测试时要看到它，演示时不许它捣乱 */
-      if (r.state !== f.state && !warnedFrames[f.at]) {
+      if (!INJECT.novision && r.state !== f.state && !warnedFrames[f.at]) {
         warnedFrames[f.at] = true;
         console.warn('[fsm] 与场景期望不一致 @' + f.at + 'ms：场景写 ' + f.state +
                      '，状态机判 ' + r.state + '（' + r.reason + '）');
@@ -633,6 +575,12 @@
       pid = f.promptId;
     }
     state.currentPromptId = pid || null;
+    if (silent) return;
+    if (!pid && state.lastPromptId) {
+      state.lastPromptId = null;
+      if (window.VoicePrompt) window.VoicePrompt.stop('no-prompt');
+      state.voiceStatus = 'idle';
+    }
     if (pid && pid !== state.lastPromptId) {
       state.lastPromptId = pid;
       speak(pid);
@@ -686,7 +634,23 @@
      不走 rAF，直接推进时间再重算一次，所以结果可复现。 */
   function seek(ms) {
     if (!scene) return state.fsmState;
-    state.t = Math.max(0, Math.min(Number(ms) || 0, scene.duration));
+    var target = Math.max(0, Math.min(Number(ms) || 0, scene.duration));
+    if (window.VoicePrompt) window.VoicePrompt.resetState();
+    if (state.fsmOn) window.ChuranFSM.reset();
+    state.events = [];
+    state.log = [];
+    state.frameIndex = -1;
+    state.lastPromptId = state.perceptionKey = state.vision = null;
+    state.voiceStatus = 'idle';
+    lastTs = 0;
+    warnedFrames = {};
+    // 重建历史，但不朗读已经过去的提示。把掉线计时到期点也作为采样点。
+    var times = scene.frames.map(function (f) { return f.at; });
+    if (INJECT.novision && state.fsmOn) times.push(window.ChuranFSM.config().faultAfterMs);
+    times.sort(function (a, b) { return a - b; }).forEach(function (t) {
+      if (t < target) { state.t = t; recompute(true); }
+    });
+    state.t = target;
     recompute();
     render();
     return state.fsmState;
@@ -696,25 +660,8 @@
     if (!scene) return;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = null;
-    lastTs = 0;
-    if (window.VoicePrompt && window.VoicePrompt.resetState) window.VoicePrompt.resetState();
-    if (window.ChuranFSM && state.fsmOn) window.ChuranFSM.reset();
-    state.t = 0;
-    state.frameIndex = 0;
-    state.frame = scene.frames[0];
-    state.playing = false;
-    state.started = false;
-    state.events = [];
-    state.log = [];
-    state.lastPromptId = null;
-    state.voiceStatus = 'idle';
-    state.fsmState = 'NORMAL';
-    state.fsmReason = '';
-    state.currentPromptId = null;
-    state.vision = null;
-    state.perceptionKey = null;
-    warnedFrames = {};
-    render();
+    state.playing = state.started = false;
+    seek(0);
   }
 
   /* ============================================================
@@ -826,11 +773,6 @@
     el.clock.textContent = fmt(state.t);
     el.camLabel.textContent = scene.camera;
     el.camTime.textContent = fmt(state.t);
-    var camSrc = cameraSrcAt(state.frame, state.t);
-    if (el.cameraImg && camSrc && el.cameraImg.getAttribute('src') !== camSrc) {
-      el.cameraImg.src = camSrc;
-    }
-
     /* 底：传感器（配置随场景变，见 resolveSensorMeta） */
     state.sensorMeta.forEach(function (m) {
       var n = sensorNodes[m.key];
@@ -848,15 +790,14 @@
 
     /* 中：视觉 */
     var vis = state.vision || f.vision;
-    el.visionBadge.textContent = vis.available ? (VISION_LABEL[vis.label] || '—') : '视觉不可用';
-    el.visionBadge.classList.toggle('hit', !!vis.available && vis.label === 'flame');
+    window.PhotoGallery.show(f, state.t);
 
     visionCells.label.textContent = vis.available ? (VISION_LABEL[vis.label] || '—') : '不可用';
     visionCells.confidence.textContent = vis.available ? Math.round(vis.confidence * 100) + '%' : '—';
     visionCells.latency.textContent = vis.available ? (vis.latency < 1 ? '<1 ms' : vis.latency + ' ms') : '—';
-    var srcText = vis.source === 'rule' ? '规则判定'
+    var srcText = vis.source === 'rule' ? '模拟规则'
                 : vis.source === 'fallback' ? '规则回退'
-                : '本地推理';
+                : '场景脚本';
     visionCells.unit.textContent = vis.available ? srcText : '未连接';
     ['label', 'confidence', 'latency', 'unit'].forEach(function (k) {
       visionCells[k].classList.toggle('mute', !vis.available);

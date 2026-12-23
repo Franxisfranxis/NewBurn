@@ -5,5 +5,4 @@ data/perception/test/
 # 说明：模型文件（model.json + weights.bin，约 2.1MB）和 vendor/tf.min.js 需要入库，
 # 否则队友拉下来跑不了演示，这里不做排除。
 
-# 演示图片不入库（2026-12-23 决定：模型页改手动选图）
-data/perception/demo/
+# 主页面无摄像头时使用的本地轮播素材，必须随演示包提供

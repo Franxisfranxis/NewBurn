@@ -7,7 +7,7 @@
      1. 全项目只有本文件能决定 state。界面、语音、感知都只能读，不能写。
      2. 不碰 DOM、不播音频、不读文件。纯函数式推进，方便测试页直接跑。
      3. 升级逐级推进，不跳级；降级必须滞回 + 保持时间，防抖动。
-     4. 进入 FAULT 后不自动恢复，只能人工 reset()——安全系统的默认姿态。
+     4. 故障锁存，高危传感器撤离优先，只有 reset() 清除锁存。
 
    用法：
      ChuranFSM.init();                                   // 可选传阈值
@@ -92,8 +92,10 @@
       started: false,     // 第一次 ingest 时用「输入时间」对齐时钟，见 resolveNow()
       enteredAt: 0,
       lastAt: null,       // 上一次输入的时间戳（同一时钟域）
-      visionDownSince: 0,
-      recoverSince: 0,
+      visionDownSince: null,
+      recoverSince: null,
+      faultLatched: false,
+      evacLatched: false,
       trace: [],          // 完整状态轨迹，供 tests.html 断言与复盘
       lastReason: 'init'
     };
@@ -132,7 +134,7 @@
     var evacByVision = visOK && visLabel === 'flame' && conf >= cfg.evac.visionConf && temp >= cfg.evac.temp;
     var evacBySensor = temp >= cfg.evac.temp && (smoke >= cfg.evac.smoke || co >= cfg.evac.co);
     if (evacByVision || evacBySensor) {
-      return { target: 'EVAC', reason: evacByVision ? 'vision-flame+高温' : 'sensor-高温+烟/co' };
+      return { target: 'EVAC', sensorEvac: evacBySensor, reason: evacBySensor ? 'sensor-高温+烟/co' : 'vision-flame+高温' };
     }
 
     /* 确认：明火已成立 */
@@ -160,42 +162,44 @@
     var cur = rt.state;
     var steps = [];
 
-    /* FAULT：一旦进入就锁死，只有 reset() 能出来 */
-    if (cur === 'FAULT') {
-      return { state: cur, steps: steps, reason: 'fault-locked' };
-    }
-
-    /* 视觉失效判定（独立的故障通道，优先于安全级判定） */
+    /* 视觉失效判定；高危传感器撤离优先于故障字幕。 */
+    var ev = evaluate(sensors, vision);
+    if (ev.sensorEvac) rt.evacLatched = true;
     var visDown = vision && vision.available === false;
     if (visDown) {
-      if (!rt.visionDownSince) rt.visionDownSince = now;
-      if (now - rt.visionDownSince >= cfg.faultAfterMs) {
-        rt.state = 'FAULT';
-        rt.enteredAt = now;
-        rt.lastReason = '视觉持续不可用 ' + Math.round(now - rt.visionDownSince) + 'ms';
-        steps.push({ at: now, from: cur, to: 'FAULT', reason: rt.lastReason });
-        return { state: 'FAULT', steps: steps, reason: rt.lastReason };
-      }
+      if (rt.visionDownSince == null) rt.visionDownSince = now;
+      if (now - rt.visionDownSince >= cfg.faultAfterMs) rt.faultLatched = true;
     } else {
-      rt.visionDownSince = 0;
+      rt.visionDownSince = null;
     }
 
-    var ev = evaluate(sensors, vision);
-    var target = ev.target;
+    if (cur === 'EVAC' && rt.faultLatched) rt.evacLatched = true;
+    if (cur === 'EVAC' && rt.evacLatched) return { state: cur, steps: steps, reason: 'evac-locked' };
+    /* FAULT 不属于等级序列，单独处理进出；普通状态仍逐级升到 EVAC。 */
+    if (cur === 'FAULT' || (rt.faultLatched && !rt.evacLatched)) {
+      var alarm = rt.evacLatched ? 'EVAC' : 'FAULT';
+      if (cur === alarm) return { state: cur, steps: steps, reason: 'fault-locked' };
+      rt.state = alarm;
+      rt.enteredAt = now;
+      rt.lastReason = rt.evacLatched ? ev.reason : '视觉持续不可用 ' + Math.round(now - rt.visionDownSince) + 'ms';
+      steps.push({ at: now, from: cur, to: alarm, reason: rt.lastReason });
+      return { state: alarm, steps: steps, reason: rt.lastReason };
+    }
+    var target = rt.evacLatched ? 'EVAC' : ev.target;
 
     /* 降级需同时满足两关：① 三级全部回落；② 观察窗够长；③ 本级已停留够久。
        升级不加任何延迟——报警晚一拍就是安全问题，宁可快也不能慢。 */
     var wantDown = RANK[target] < RANK[cur];
     if (wantDown) {
       var fullyRecovered =
-        num(sensors.temp, 0) < cfg.recover.temp &&
-        num(sensors.smoke, 0) < cfg.recover.smoke &&
-        num(sensors.co, 0) < cfg.recover.co;
+        !visDown && sensors && Number.isFinite(sensors.temp) && sensors.temp < cfg.recover.temp &&
+        Number.isFinite(sensors.smoke) && sensors.smoke < cfg.recover.smoke &&
+        Number.isFinite(sensors.co) && sensors.co < cfg.recover.co && sensors.flame === 0;
       if (!fullyRecovered) {
-        rt.recoverSince = 0;
+        rt.recoverSince = null;
         return { state: cur, steps: steps, reason: '单路回落但未全回落，保持' + cur };
       }
-      if (!rt.recoverSince) rt.recoverSince = now;
+      if (rt.recoverSince == null) rt.recoverSince = now;
       if (now - rt.recoverSince < cfg.downgradeHoldMs) {
         return { state: cur, steps: steps, reason: '回落观察中' };
       }
@@ -203,7 +207,7 @@
         return { state: cur, steps: steps, reason: '降级停留时间不足' };
       }
     } else {
-      rt.recoverSince = 0;
+      rt.recoverSince = null;
     }
 
     /* 逐级推进，不跳级 */
@@ -265,8 +269,6 @@
     if (!rt.started) {
       rt.started = true;
       rt.enteredAt = now;
-      rt.visionDownSince = 0;
-      rt.recoverSince = 0;
     }
 
     var prev = rt.state;
@@ -286,6 +288,7 @@
       state: rt.state,
       prev: prev,
       changed: rt.state !== prev,
+      faultLatched: rt.faultLatched,
       promptId: STATE_PROMPT[rt.state] || null,
       reason: res.reason,
       steps: res.steps
@@ -304,6 +307,7 @@
       state: rt.state,
       promptId: STATE_PROMPT[rt.state] || null,
       reason: rt.lastReason,
+      faultLatched: rt.faultLatched,
       enteredAt: rt.enteredAt
     };
   }

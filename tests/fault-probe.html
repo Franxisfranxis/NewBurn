@@ -20,7 +20,7 @@
 <script>
 (function () {
   var q = new URLSearchParams(location.search);
-  var dst = q.get('dst');
+  var dst = q.get('dst') || '../index.html';
   var times = (q.get('times') || '0').split(',').map(Number);
   var fr = document.getElementById('fr');
   var out = document.getElementById('out');
@@ -36,24 +36,56 @@
     return n ? (n.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120) : null;
   }
 
-  function poll() {
+  // play() 可能异步被拒绝；等实际开始或降级，不等整段播完。
+  function settleVoice(w, state) {
+    var voice = w.VoicePrompt && w.VoicePrompt._state;
+    var audio = voice && voice.current && voice.audio[voice.current.id];
+    if (!audio || state.voiceStatus === 'degraded') return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { finish('VOICE_TIMEOUT'); }, 4000);
+      function finish(error) {
+        clearTimeout(timer);
+        audio.removeEventListener('playing', settled);
+        audio.removeEventListener('error', settled);
+        w.removeEventListener('voice:degraded', settled);
+        w.removeEventListener('voice:end', settled);
+        if (error) reject(new Error(error)); else resolve();
+      }
+      function settled() { setTimeout(finish, 0); }
+      audio.addEventListener('playing', settled);
+      audio.addEventListener('error', settled);
+      w.addEventListener('voice:degraded', settled);
+      w.addEventListener('voice:end', settled);
+      if (audio.error || (!audio.paused && audio.currentTime > 0)) settled();
+    });
+  }
+
+  async function poll() {
     var w = fr.contentWindow, d = fr.contentDocument;
-    if (!d) return later();
-    if (!w.__churan) {
+    var api = d && w.__churan;
+    var state = api && api.state;
+    var error = (state && state.bootError) || (d && bootErr(d));
+    if (error) {
+      out.textContent = 'BOOT_ERROR ' + JSON.stringify({ bootError: String(error) });
+      return;
+    }
+    if (!state || state.bootReady !== true) {
       if (Date.now() - t0 > 6000) {
         out.textContent = 'BOOT_TIMEOUT ' + JSON.stringify({
-          bootError: bootErr(d),
-          hasApp: !!d.getElementById('app'),
-          fsm: !!w.ChuranFSM
+          bootError: null,
+          hasApp: !!(d && d.getElementById('app')),
+          fsm: !!(d && w.ChuranFSM)
         });
         return;
       }
-      return later();
+      return setTimeout(run, 120);
     }
 
     var rows = [];
-    times.forEach(function (ms) {
-      var ret = w.__churan.seek(ms);
+    for (var i = 0; i < times.length; i++) {
+      var ms = times[i];
+      var ret = api.seek(ms);
+      await settleVoice(w, state);
       rows.push({
         at: ms,
         seekRet: ret,
@@ -65,7 +97,7 @@
         events: d.querySelectorAll('#timeline .ev').length,
         bootError: bootErr(d)
       });
-    });
+    }
 
     out.textContent = 'OK ' + JSON.stringify({
       fsmOn: w.__churan.fsmOn,
@@ -75,10 +107,14 @@
     });
   }
 
-  function later() { setTimeout(poll, 120); }
+  function run() {
+    poll().catch(function (error) {
+      out.textContent = 'PROBE_ERROR ' + JSON.stringify({ error: error.message });
+    });
+  }
 
-  fr.onload = function () { setTimeout(poll, 200); };
   fr.src = dst;
+  run();
 })();
 </script>
 </body></html>

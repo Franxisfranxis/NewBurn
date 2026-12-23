@@ -42,16 +42,30 @@
 <body>
 
 <h1>测试入口</h1>
-<div class="sub">改完代码先来这里挑一个跑。四个入口的分工见下表，不要重复跑。</div>
+<div class="sub">改完代码先来这里挑一个跑。各入口的分工见下表，不要重复跑。</div>
 
 <table>
   <tr><th>入口</th><th>测什么</th><th>怎么用</th><th>类型</th></tr>
 
   <tr>
     <td><a href="../tests.html">../tests.html</a></td>
-    <td>集成层：状态机 15 条断言、场景 8 帧逐帧比对、主流程六项</td>
+    <td>集成层：27 条断言（状态机、故障优先、缺测与场景）、主流程六项</td>
     <td>点开自动跑，只看顶部那行「通过 N / 失败 N」</td>
     <td><span class="tag auto">自动</span><span class="tag human">人工确认 2 项</span></td>
+  </tr>
+
+  <tr>
+    <td><a href="gallery.html">gallery.html</a></td>
+    <td>本地图片轮播、可选 AI 识图、分类与模拟报警隔离</td>
+    <td>主页面已就绪时自动跑；等待本地模型加载完成，检查图片切换与分类徽章</td>
+    <td><span class="tag auto">自动</span></td>
+  </tr>
+
+  <tr>
+    <td><a href="display.html">display.html</a></td>
+    <td>响应式布局：320 手机、平板、1366、1920、4K 和超宽的边界检查</td>
+    <td>自动依次调整 iframe 视口，检查按钮重叠、图片加载与指令裁剪/出界</td>
+    <td><span class="tag auto">自动</span></td>
   </tr>
 
   <tr>
@@ -82,7 +96,7 @@
   <code>README.md</code>、<code>docs/contracts.md</code>、<code>docs/fault-injection-20261209.md</code>
   里都有引用，搬走会同时打断四处。
   <br><br>
-  <b>为什么没把四个页并成一个？</b><br>
+  <b>为什么没把测试页合并成一个？</b><br>
   集成层要看界面渲染，语音和感知只看各自模块，粒度不同；<code>fault-probe</code> 必须能直接输出 JSON
   给 headless 抓，套进 tab 会破坏自动化；<code>model.html</code> 要加载 1.5MB 的 tf.min.js，
   塞进别的页面会把其他测试一起拖慢。<b>合并同类，不是合并所有。</b>
