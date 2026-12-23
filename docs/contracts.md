@@ -39,13 +39,14 @@
 | WARNING | NORMAL | 三路全回落（<35℃、<0.04、<1ppm）且持续 8s |
 | CONFIRM | EVAC | 视觉 `flame` conf ≥0.90 **且** 温度 ≥200℃；或温度 ≥200℃ 且（烟雾 ≥1.0 或 CO ≥40） |
 | CONFIRM | WARNING | 三路全回落且持续 8s |
-| 任意 | FAULT | 视觉 `available=false` 持续 ≥3s |
+| 非撤离态 | FAULT | 视觉 `available=false` 持续 ≥3s，且未满足传感器撤离条件 |
+| FAULT | EVAC | 温度 ≥200℃ 且（烟雾 ≥1.0 % obs/m 或 CO ≥40 ppm），优先于视觉故障 |
 | FAULT | NORMAL | **仅人工 `reset()`**，不自动恢复 |
 | EVAC | — | 不回落（安全单向阀） |
 
 三条实现规则：
 
-1. **升级逐级推进**：即使一帧就满足 EVAC 条件，也必须留下 `NORMAL→WARNING→CONFIRM→EVAC` 四条轨迹，不允许跳级。
+1. **常规升级逐级推进**：从 NORMAL 一帧到 EVAC，留下 `NORMAL→WARNING→CONFIRM→EVAC` 三次转移。故障态按上表单独处理。
 2. **降级要过三关**：三路全回落 → 观察窗 8s → 本级停留 2s。缺一关就不降，防锯齿。
 3. **升级零延迟**：报警晚一拍就是安全问题，升级路径不加任何时间门槛。
 
@@ -191,24 +192,26 @@ VoicePrompt.capabilities = { audio: true };
 | 参数 | 作用 | 关掉后的行为 |
 |---|---|---|
 | `?fsm=off` | 停用状态机 | 状态直接读 `frame.state`（旧路径） |
-| `?model=off` | 停用视觉模型 | `perception.js` 走规则版 |
-| `?novision=1` | **故障注入**：强制视觉不可用 | 3 秒后转 `FAULT`，大字仍在（验证降级用） |
+| 无参数 | 规则感知 + 本地图片轮播 | 模拟传感器推导标签；图片只作演示，不接实时摄像头 |
+| `?perception=off` | 停用规则感知 | 读取场景 `vision` |
+| `?perception=model` | 自动启用本地图片 AI 识图 | 真正加载 TF.js 并对当前图片分类；报警仍用规则/脚本，不反向影响 FSM |
+| `?novision=1` | **故障注入**：强制视觉不可用 | 播放至 3 秒转 `FAULT`，33 秒转 `EVAC` |
 | `?t=33000` | 跳到第 33 秒 | 彩排定位用 |
 
 开关是**降级**，不是修复。用完必须在 `DECISIONS.md` 记一笔。
 
 ---
 
-## 7. 已知冲突（未解决，勿当已解决）
+## 7. 口径核对
 
 | # | 冲突 | 双方 | 现状 | 处理 |
 |---|---|---|---|---|
-| 1 | 阈值量纲不一致 | `src/perception.js` 用 tempWarn 240℃ / smokeWarn 3.0；`src/state.js` 用 40℃ / 0.06 | **两套都在跑** | 场景数据按 40℃ 这一档造，暂以 `state.js` 为准；等感知与模型给出权威口径 |
-| 2 | 烟雾单位 | `% obs/m`（场景）vs 无量纲阈值（感知） | 未统一 | 同上，需一次面对面 20 分钟定掉 |
+| 1 | 预警默认值 | `src/perception.js`、`src/state.js` | 已对齐 | 40℃、烟雾 0.06 % obs/m、CO 2 ppm |
+| 2 | 烟雾单位 | 场景与感知 | 已对齐 | `% obs/m` |
 | 3 | 状态数是 4 还是 5 | 说明书说"4 个状态"；实际有 FAULT | FAULT 只在故障时出现，不参与场景推进 | 已记 `DECISIONS.md`，答辩时按"四状态 + 一个故障态"讲 |
 | 4 | 说明书的目录结构 | `/src /js /data /model /assets /docs` vs 实际 `src/ data/ docs/ assets/ scenarios/ tests/ tools/` | 以实际为准 | 已记 `DECISIONS.md`，不再追改 |
 
-> 第 1、2 条是**真的会让代码出错**的问题，不是文档洁癖。合并前必须至少定一个方向。
+> 默认值一致不代表已做消防安全验证。参数仅用于场景演示。
 
 ---
 
@@ -218,7 +221,7 @@ VoicePrompt.capabilities = { audio: true };
 - [x] 集成：state.js 怎么通知语音？→ 不直接调，由 `app.js` 读 `STATE_PROMPT` 后调 `speak()`
 - [x] 前端：字幕与音频同步方式？→ 整句同步，同源触发，不设毫秒指标
 - [ ] 验证：5 条文案的安全审查回执（`confirm_oil` 已定稿，仍缺正式签字）
-- [ ] 感知：阈值口径（见 §7 第 1、2 条）
+- [x] 感知：代码默认值与烟雾单位对齐（见 §7 第 1、2 条）
 - [ ] 集成：CSV 的列定义（`source` 列怎么分 scenario / fsm）
 
 ---

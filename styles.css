@@ -1,20 +1,22 @@
 /* ============================================================
    初燃 · 界面与可视化（P0 演示屏）
-   固定 1920×1080，不使用 rem / 媒体查询，保证投影一模一样
+   宽屏由 fitToWindow 等比缩放 1920×1080 设计稿；小屏重排见文末。
    布局：左=事件时间线(竖) / 中=视觉 / 右=大字指令 / 底=传感器(横)
    ============================================================ */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
-  width: 1920px;
-  height: 1080px;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  background: #F7F8FA;
+  background: #FFFFFF;   /* 屏幕比例不是 16:9 时，多出的边与顶/底白色区融合 */
   font-family: "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   color: #1F2328;
   -webkit-font-smoothing: antialiased;
 }
+
+body { position: relative; }
 
 /* ---------- 状态色板 ----------
    取值遵循 docs/contracts.md 第 2 节。红色只用于「撤离」。 */
@@ -25,8 +27,13 @@ html, body {
 .app[data-state="FAULT"]   { --c: #374151; --panel: #E5E7EB; --panel-ink: #374151; --panel-dim: #6B7280; }
 
 .app {
+  position: absolute;
+  left: 50%;
+  top: 50%;
   width: 1920px;
   height: 1080px;
+  transform-origin: center center;
+  transform: translate(-50%, -50%) scale(1);
   display: grid;
   grid-template-rows: 100px 730px 250px;
   background: #F7F8FA;
@@ -179,13 +186,25 @@ html, body {
   background-size: cover;
   background-position: center;
 }
+.camera-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(.95) brightness(.92);
+}
 .camera-empty {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 19px;
-  color: rgba(255,255,255,.30);
+  right: 20px;
+  bottom: 24px;
+  font-size: 15px;
+  color: rgba(255,255,255,.62);
+  background: rgba(0,0,0,.38);
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 8px;
+  padding: 5px 12px;
   letter-spacing: 1px;
   white-space: nowrap;
 }
@@ -409,4 +428,109 @@ html, body {
   background: rgba(0,0,0,.06);
   padding: 2px 8px;
   border-radius: 4px;
+}
+
+/* 小窗口、竖屏及接近方形的平板：恢复文档流，避免整屏缩小。 */
+@media (max-width: 1279px), (max-height: 679px), (max-aspect-ratio: 4/3) {
+  html, body { height: auto; min-height: 100%; overflow: visible; }
+  .app {
+    --pad: clamp(12px, 2vw, 24px);
+    position: static;
+    transform: none !important; /* 覆盖 fitToWindow */
+    width: 100%;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas: 'top top' 'camera action' 'sensors sensors' 'events events';
+    overflow-wrap: anywhere;
+  }
+  .main { display: contents; }
+  .zone-top { grid-area: top; padding: 12px var(--pad); gap: 12px; }
+  .brand { flex-shrink: 0; }
+  .brand-mark { font-size: 26px; }
+  .top-right, .scene-tabs, .instr-status { flex-wrap: wrap; gap: 8px; }
+  .top-right { justify-content: flex-end; }
+  .btn, .scene-tab { font-size: 15px; padding: 8px 12px; min-height: 42px; }
+  .scene-tab { white-space: normal; line-height: 1.3; }
+  .mode-tag { font-size: 14px; padding: 4px 8px; }
+  .clock { font-size: 20px; min-width: 0; }
+
+  .zone-right { grid-area: action; padding: var(--pad); gap: 18px; }
+  .instr-head { gap: 10px; }
+  .instr-kicker { font-size: 17px; letter-spacing: 2px; }
+  .badge { font-size: 24px; padding: 3px 14px; }
+  .voice-pill { font-size: 15px; padding: 4px 10px; white-space: normal; }
+  .instr-text {
+    /* renderInstruction 会写入桌面字号和 nowrap。 */
+    font-size: clamp(32px, 5vw, 76px) !important;
+    white-space: normal !important;
+    line-height: 1.25;
+    letter-spacing: 1px;
+  }
+  .instr-note { font-size: 15px; white-space: normal; }
+
+  .zone-center { grid-area: camera; padding: var(--pad); gap: 10px; }
+  .camera { flex: 1 0 auto; width: 100%; aspect-ratio: 900 / 560; min-height: 180px; }
+  .camera-hud { font-size: 15px; }
+  .hud-tl { left: 12px; top: 12px; }
+  .hud-tr { right: 12px; top: 12px; }
+  .camera-badge { left: 10px; bottom: 10px; font-size: 19px; padding: 4px 8px; }
+  .camera-empty {
+    right: 10px; bottom: 10px;
+    max-width: calc(100% - 146px);
+    padding: 4px 6px;
+    font-size: 12px; letter-spacing: normal; white-space: normal;
+  }
+  .vision-info, .zone-bottom {
+    height: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .vcell { padding: 10px 8px; gap: 5px; }
+  .vcell-k, .sensor-name { font-size: 14px; }
+  .vcell-v { font-size: clamp(18px, 1.9vw, 30px); line-height: 1.2; }
+  .zone-bottom { grid-area: sensors; padding: var(--pad); }
+  .sensor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'name' 'value' 'bar';
+    padding: 12px; gap: 10px;
+  }
+  .sensor-row { flex-wrap: wrap; gap: 4px; }
+  .sensor-val { font-size: clamp(26px, 3.6vw, 52px); }
+  .sensor-unit { font-size: 13px; margin: 0; }
+  .sensor-bar { height: 6px; }
+
+  .zone-left { grid-area: events; padding: var(--pad); border: 0; border-top: 1px solid #E5E7EB; }
+  .timeline-list { flex: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+  .ev { min-height: 0; padding: 10px; }
+  .ev-time, .ev-text { font-size: 14px; }
+  .ev-empty { min-height: 48px; }
+  .boot-error { padding: 16px; overflow: auto; justify-content: safe center; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 959px) {
+  .zone-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .top-right { display: contents; }
+  .mode-tag { grid-area: 1 / 2; justify-self: center; padding: 3px; font-size: 12px; }
+  .clock { grid-area: 1 / 3; }
+  .scene-tabs { grid-column: 1 / -1; }
+  .scene-tab { flex: 1 1 auto; }
+  .zone-top .btn { white-space: normal; line-height: 1.2; padding-inline: 3px; }
+  .vision-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 699px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'top' 'action' 'camera' 'sensors' 'events';
+  }
+  .zone-right { padding-block: 18px; }
+  .instr-head { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .instr-text { font-size: clamp(30px, 9vw, 56px) !important; }
+  .zone-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sensor { padding: 10px; }
+  .timeline-list { grid-template-columns: 1fr; }
 }

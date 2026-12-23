@@ -49,7 +49,7 @@
 </table>
 <div class="note" id="seqNote"></div>
 
-<h2>二、边界用例（这四条挂了，说明状态机会乱跳或卡死）</h2>
+<h2>二、边界用例</h2>
 <table>
   <thead><tr><th>用例</th><th>输入</th><th>期望</th><th>实际</th><th>判定</th></tr></thead>
   <tbody id="caseBody"></tbody>
@@ -58,7 +58,7 @@
 <h2>三、主流程六项（说明书 §4.3③）</h2>
 <div id="six"></div>
 <div class="note">
-  前五项可以自动判定，第六项（导出 CSV）需要人工点一次。勾选状态存在 localStorage，换机器要重勾。
+  六项均需在主页面实际操作并手动确认；勾选记录保存在当前浏览器，换版本后请重新核验。
 </div>
 
 <script src="src/state.js"></script>
@@ -109,10 +109,10 @@
     var reached = {};
     states.forEach(function (s) { reached[s] = true; });
 
-    console.assert(states[0] === 'NORMAL', '断言1：开场必须是 NORMAL');
-    console.assert(!!reached.WARNING && !!reached.CONFIRM && !!reached.EVAC,
+    console.assert(mark(states[0] === 'NORMAL'), '断言1：开场必须是 NORMAL');
+    console.assert(mark(!!reached.WARNING && !!reached.CONFIRM && !!reached.EVAC),
       '断言2：四个状态必须按场景走完，实际走到的：' + Object.keys(reached).join('/'));
-    console.assert(!jumped, '断言3：不允许跳级（NORMAL 直接到 CONFIRM/EVAC）');
+    console.assert(mark(!jumped), '断言3：不允许跳级（NORMAL 直接到 CONFIRM/EVAC）');
 
     el('seqNote').textContent =
       '走到的状态：' + Object.keys(reached).join(' → ') +
@@ -170,6 +170,28 @@
     var want = { WARNING: 'warn_oil', CONFIRM: 'confirm_oil', EVAC: 'evac_now', FAULT: 'fault_sys' };
     var mapOk = Object.keys(want).every(function (k) { return map[k] === want[k]; });
     caseRow('状态→promptId 映射一致', '对照 data/prompts.json', '一致', mapOk ? '一致' : '不一致');
+
+    var cool = { temp: 24, smoke: 0.02, co: 0, flame: 0 };
+    function sample(at, sensors, available) {
+      return ChuranFSM.ingest({ at: at, sensors: sensors, vision: { available: available, label: 'none' } });
+    }
+    ChuranFSM.init();
+    sample(0, cool, false);
+    caseRow('零时刻掉线', '2999ms', 'NORMAL', sample(2999, cool, false).state);
+    caseRow('恰满三秒', '3000ms', 'FAULT', sample(3000, cool, false).state);
+    var urgent = sample(33000, { temp: 200, co: 40 }, false);
+    caseRow('故障时传感器撤离优先', '高温 + CO', 'EVAC/evac_now', urgent.state + '/' + urgent.promptId);
+    sample(34000, cool, true);
+    var held = sample(44000, cool, true);
+    caseRow('撤离、故障均锁存', '读数恢复 10s', 'EVAC/true', held.state + '/' + held.faultLatched);
+    var cleared = ChuranFSM.reset();
+    caseRow('复位清除两项锁存', 'reset', 'NORMAL/false', cleared.state + '/' + cleared.faultLatched);
+    sample(0, {temp: 130}, true);
+    sample(1000, cool, true);
+    caseRow('缺测中断恢复', 'sensors 缺失', 'CONFIRM', sample(9000, undefined, true).state);
+    caseRow('部分缺测不降级', 'co 缺失', 'CONFIRM', sample(18000, { temp: 24, smoke: 0, flame: 0 }, true).state);
+    caseRow('重新计时', '完整读数首次恢复', 'CONFIRM', sample(19000, cool, true).state);
+    caseRow('有效回落', '完整读数持续 8s', 'NORMAL', sample(27000, cool, true).state);
   }
 
   /* ---------------- 三、主流程六项 ---------------- */
@@ -194,7 +216,7 @@
       row.innerHTML =
         '<input type="checkbox" data-id="' + s.id + '"' + (ok ? ' checked' : '') + '>' +
         '<div><div>' + s.name +
-        (s.auto ? ' <span class="badge">自动</span>' : ' <span class="badge">人工</span>') +
+        ' <span class="badge">人工</span>' +
         '</div><div class="k">' + s.how + '</div></div>';
       host.appendChild(row);
     });
@@ -210,11 +232,12 @@
 
   function paintSummary() {
     var done = JSON.parse(localStorage.getItem('churan-semoke') || '{}');
-    var sixDone = SIX.filter(function (s) { return done[s.id]; }).length;
+    var sixDone = SIX.filter(function (s) { return done[s.id] === true; }).length;
+    var ready = fail === 0 && sixDone === SIX.length;
     el('summary').innerHTML =
       '<span class="pill ' + (fail === 0 ? 'ok' : 'bad') + '">断言 ' + (pass + fail) + ' 条：通过 ' + pass + ' / 失败 ' + fail + '</span>' +
-      '<span class="pill ' + (fail === 0 ? 'ok' : 'bad') + '">' +
-        (fail === 0 ? '结论：可以合' : '结论：不许合，退回对方分支') + '</span>' +
+      '<span class="pill ' + (ready ? 'ok' : 'bad') + '">' +
+        (ready ? '结论：可以合' : (fail ? '结论：不许合，退回对方分支' : '结论：未完成验收')) + '</span>' +
       '<span class="pill ' + (sixDone === 6 ? 'ok' : '') + '">主流程六项人工确认：' + sixDone + '/6</span>';
   }
 

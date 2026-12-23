@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>初燃 · 本地图片轮播与 AI 识图检查</title>
+<style>
+ body{font:15px/1.6 system-ui,sans-serif;color:#213345;max-width:960px;margin:3vh auto;padding:0 16px}
+ table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:8px;border-bottom:1px solid #dae1eb}
+ [data-result=PASS]{color:#087843} [data-result=FAIL]{color:#af2920}
+ iframe{position:absolute;left:-10000px;top:0;width:1920px;height:1080px;border:0}
+</style>
+<h1>初燃 · 本地图片轮播与 AI 识图检查</h1>
+<p id="summary" role="status">等待主页面启动…</p>
+<table><thead><tr><th>检查项</th><th>结果</th><th>详情</th></tr></thead><tbody id="results"></tbody></table>
+<iframe src="../index.html?perception=model" title="同源轮播检查" tabindex="-1"></iframe>
+<script>
+'use strict';
+const frame=document.querySelector('iframe'), summary=document.querySelector('#summary'), results=document.querySelector('#results');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let passed=0, total=0;
+function row(name,ok,detail){
+  total++; if(ok)passed++;
+  const tr=results.insertRow();
+  tr.insertCell().textContent=name;
+  const c=tr.insertCell(); c.dataset.result=ok?'PASS':'FAIL'; c.textContent=ok?'PASS':'FAIL';
+  tr.insertCell().textContent=detail;
+  return ok;
+}
+async function waitFor(test,timeout=20000,interval=50){
+  const until=performance.now()+timeout;
+  while(performance.now()<until){ if(test())return true; await wait(interval); }
+  return false;
+}
+async function run(){
+  if(location.protocol==='file:')throw Error('请通过本地 HTTP 服务打开测试页');
+  const win=frame.contentWindow;
+  const booted=await waitFor(()=>win.__churan?.state.bootReady||win.__churan?.state.bootError);
+  if(!booted)throw Error('主页面启动超时');
+  if(win.__churan.state.bootError)throw Error(win.__churan.state.bootError);
+  const doc=frame.contentDocument;
+  const state=win.__churan.state, img=doc.getElementById('cameraImg'), badge=doc.getElementById('visionBadge'), btn=doc.getElementById('btnAI');
+  const ready=()=>img.complete&&img.naturalWidth>0;
+  row('主页面自动开启 AI 识图',btn.getAttribute('aria-pressed')==='true',btn.textContent);
+  const loaded=await waitFor(()=>ready()&&badge.textContent.startsWith('AI '));
+  row('首页图片已解码',ready(),img.getAttribute('src'));
+  row('AI 模型加载与当前图片分类',loaded,badge.textContent);
+  row('分类输出为模型四类之一',/^AI (无明火|疑似烟雾|蒸汽|明火|不确定) \d+%$/.test(badge.textContent),badge.textContent);
+  const before=state.fsmState;
+  row('AI 分类不改动模拟报警状态',state.vision.source==='rule'&&before===state.fsmState,'FSM='+state.fsmState+' source='+state.vision.source);
+  const steps=[
+    [0,'demo_none_1.jpg','无明火'],
+    [2500,'demo_none_2.jpg','无明火'],
+    [9000,'demo_smoke_2.jpg','疑似烟雾'],
+    [18000,'demo_flame_2.jpg','明火'],
+    [40000,'demo_flame_1.jpg','明火']
+  ];
+  for(const [t,file,label] of steps){
+    win.__churan.seek(t);
+    const ok=await waitFor(()=>ready()&&img.src.endsWith('/'+file)&&badge.textContent.startsWith('AI '));
+    row('t='+t+'ms 轮播 '+file,ok,'badge='+badge.textContent+' · 模拟='+state.fsmState);
+  }
+  win.__churan.reset();
+  row('重置回到首张图片',await waitFor(()=>img.src.endsWith('/demo_none_1.jpg')),img.getAttribute('src'));
+  btn.click(); await wait(100);
+  row('关闭 AI 后恢复样例标签',btn.getAttribute('aria-pressed')==='false'&&badge.textContent.startsWith('样例 · '),badge.textContent);
+  btn.click();
+  row('再次开启 AI 识图',btn.getAttribute('aria-pressed')==='true'&&await waitFor(()=>badge.textContent.startsWith('AI ')),badge.textContent);
+  summary.dataset.result=passed===total?'PASS':'FAIL';
+  summary.textContent=(passed===total?'PASS':'FAIL')+' · '+passed+'/'+total+' 项通过';
+}
+run().catch(err=>{ summary.dataset.result='FAIL'; summary.textContent='FAIL · '+err.message; });
+</script>
+</html>

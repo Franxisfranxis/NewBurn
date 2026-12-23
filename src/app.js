@@ -50,17 +50,16 @@
     FAULT:   '故障'
   };
 
-  var VISION_LABEL = { none: '无明火', smoke: '疑似烟雾', flame: '明火' };
-
+  var VISION_LABEL = window.PhotoGallery.labels;
   /* ---------- 运行时 ---------- */
 
   var scene = null;
   var scenes = [];         /* data/scenarios 里的全部场景 */
   var promptMap = {};      /* id -> prompt 对象，来自 data/prompts.json */
-
   var state = {
     t: 0,
-    frameIndex: 0,
+    bootReady: false, bootError: null,
+    frameIndex: -1,
     frame: null,
     playing: false,
     started: false,
@@ -73,6 +72,8 @@
     fsmState: 'NORMAL',
     fsmReason: '',
     currentPromptId: null,  /* 当前应显示/播报的 promptId，由状态机 + 场景映射决定 */
+    vision: null,           /* 当前视觉结果：来自 Perception.predict 或场景脚本 */
+    perceptionKey: null,    /* 感知结果缓存键：同一帧不重复推理 */
     sensorMeta: [],         /* 当前场景的传感器展示配置（见 resolveSensorMeta） */
     sceneIndex: 0,
     validation: null        /* 启动时契约校验结果 */
@@ -91,6 +92,12 @@
   var INJECT = {
     novision: new URLSearchParams(location.search).get('novision') === '1'
   };
+
+  /* 回放只使用模拟规则或脚本。模型测试使用独立页面的用户图片。 */
+  var PERCEPTION = (function () {
+    var q = new URLSearchParams(location.search).get('perception');
+    return { on: q !== 'off' && q !== '0', mode: q === 'model' ? 'model' : 'rule' };
+  })();
 
   var el = {};
   var sensorNodes = {};
@@ -117,10 +124,14 @@
     });
 
     var frames = (sceneDoc && sceneDoc.scenes && sceneDoc.scenes[0] && sceneDoc.scenes[0].frames) || [];
+    if (!frames.length || frames[0].at !== 0) bad.push('缺少 0ms 首帧');
     var lastAt = -1;
     frames.forEach(function (f, i) {
       if (f.at <= lastAt) bad.push('frames[' + i + '] 的 at 非升序（' + f.at + '）');
       lastAt = f.at;
+      if (!f.sensors || DEFAULT_SENSOR_META.some(function (m) { return !Number.isFinite(f.sensors[m.key]); })) {
+        bad.push('frames[' + i + '] 传感器数据不完整');
+      }
       if (!STATE_LABEL[f.state]) bad.push('frames[' + i + '] 的 state 非法：' + f.state);
       if (f.promptId && !ids[f.promptId]) bad.push('frames[' + i + '] 引用了不存在的 promptId：' + f.promptId);
     });
@@ -167,7 +178,7 @@
 
   function cacheDom() {
     ['app', 'sceneTabs', 'stateBadge', 'clock', 'camLabel', 'camTime',
-     'visionBadge', 'visionInfo', 'instructionText', 'voicePill',
+     'visionBadge', 'visionInfo', 'instructionText', 'voicePill', 'cameraImg',
      'timeline', 'btnPlay', 'btnReset', 'btnExport'].forEach(function (id) {
       el[id] = document.getElementById(id);
     });
@@ -183,10 +194,12 @@
 
       promptList.forEach(function (p) { if (p && p.id) promptMap[p.id] = p; });
 
+
       /* 契约字段校验：docs/contracts.md §5 说这些字段必填，代码就必须真的盯着。
          缺字段不会崩，只会静默变差（比如 priority 缺失 → 退化成 0 → 谁都能打断它），
          这种"看不出来的坏"比直接报错更危险，所以启动时吵一次。 */
       state.validation = validateData(promptList, sceneDoc);
+      if (!state.validation.ok) throw new Error(state.validation.problems.join('；'));
 
       if (window.VoicePrompt) {
         window.VoicePrompt.init(promptList);
@@ -206,6 +219,13 @@
 
       scenes = sceneDoc.scenes;
 
+      if (window.Perception) {
+        window.Perception.init();
+        window.Perception.setMode('rule');
+      } else if (PERCEPTION.on) {
+        console.warn('[ui] 未找到 Perception，视觉结果继续读场景脚本。');
+      }
+
       /* 状态机：全项目唯一能决定 state 的地方 */
       if (window.ChuranFSM && USE_FSM) {
         window.ChuranFSM.init();
@@ -224,15 +244,17 @@
       buildSensors(state.sensorMeta);
       buildVisionCells();
       bindVoiceEvents();
+      window.PhotoGallery.init(state, PERCEPTION.mode === 'model');
 
       var jump = parseInt(new URLSearchParams(location.search).get('t'), 10);
-      if (!isNaN(jump)) state.t = Math.max(0, Math.min(jump, scene.duration));
-
-      recompute();
-      render();
+      seek(isNaN(jump) ? 0 : jump);
       fitToWindow();
       window.addEventListener('resize', fitToWindow);
-    }).catch(showBootError);
+      state.bootReady = true;
+    }).catch(function (err) {
+      state.bootError = err.message || String(err);
+      showBootError(err);
+    });
   }
 
   /* ============================================================
@@ -278,10 +300,10 @@
 
   function buildVisionCells() {
     var defs = [
-      { key: 'label', name: '视觉判断' },
-      { key: 'confidence', name: '置信度' },
-      { key: 'latency', name: '推理延迟' },
-      { key: 'unit', name: '推理单元' }
+      { key: 'label', name: '模拟判断' },
+      { key: 'confidence', name: '模拟分值' },
+      { key: 'latency', name: '模拟耗时' },
+      { key: 'unit', name: '判定来源' }
     ];
     el.visionInfo.innerHTML = '';
     defs.forEach(function (d) {
@@ -323,7 +345,7 @@
     scene = scenes[i];
     state.sensorMeta = resolveSensorMeta(scene);
     state.frame = scene.frames[0];
-    state.frameIndex = 0;
+    state.frameIndex = -1;
     state.t = 0;
     state.playing = false;
     state.started = false;
@@ -332,6 +354,8 @@
     state.lastPromptId = null;
     state.currentPromptId = null;
     state.voiceStatus = 'idle';
+    state.vision = null;
+    state.perceptionKey = null;
     if (el.sceneTabs) {
       Array.prototype.forEach.call(el.sceneTabs.children, function (b, n) {
         b.classList.toggle('is-active', n === i);
@@ -463,7 +487,12 @@
 
   var warnedFrames = {};
 
-  function recompute() {
+  /* 场景脚本里写死的视觉结果：Perception 不可用 / ?perception=off / 预测异常时兜底 */
+  function scriptedVision(f) {
+    return (f && f.vision) || { available: false, label: 'unavailable', confidence: 0, latency: 0 };
+  }
+
+  function recompute(silent) {
     var idx = frameIndexAt(state.t);
     var prev = state.frameIndex;
 
@@ -485,17 +514,48 @@
     /* 状态由 src/state.js 决定；?fsm=off 时退回直读场景帧 */
     var f = state.frame;
 
+    /* 按脚本帧缓存规则结果，不从占位图推理。 */
+    var vis = scriptedVision(f);
+    if (PERCEPTION.on && window.Perception) {
+      try {
+        var pKey = state.sceneIndex + '|' + state.frameIndex;
+        if (state.perceptionKey === pKey && state.vision) {
+          vis = state.vision;
+        } else {
+          var pr = window.Perception.predict({
+            t_ms: state.t,
+            sensors: f.sensors
+          });
+          vis = {
+            available: true,
+            label: pr.label,
+            confidence: pr.confidence,
+            latency: Math.round(pr.latencyMs * 10) / 10,
+            source: pr.source,
+            reason: pr.reason
+          };
+          state.perceptionKey = pKey;
+          state.vision = vis;
+        }
+      } catch (e) {
+        console.warn('[perception] 预测失败，退回场景脚本 vision：', e && e.message);
+        vis = scriptedVision(f);
+      }
+    }
+    state.vision = vis;
+
     /* 故障注入：视觉强制失效，用于验证降级（docs/TEST_REPORT.md F2） */
     if (INJECT.novision) {
-      f.vision = { available: false, label: 'unavailable', confidence: 0, latency: 0 };
+      vis = { available: false, label: 'unavailable', confidence: 0, latency: 0 };
+      state.vision = vis;
     }
 
     if (state.fsmOn && window.ChuranFSM) {
-      var r = window.ChuranFSM.ingest({ at: state.t, sensors: f.sensors, vision: f.vision });
+      var r = window.ChuranFSM.ingest({ at: state.t, sensors: f.sensors, vision: vis });
       state.fsmState = r.state;
       state.fsmReason = r.reason;
       /* 不一致就报一次，不刷屏，也不改变渲染——测试时要看到它，演示时不许它捣乱 */
-      if (r.state !== f.state && !warnedFrames[f.at]) {
+      if (!INJECT.novision && r.state !== f.state && !warnedFrames[f.at]) {
         warnedFrames[f.at] = true;
         console.warn('[fsm] 与场景期望不一致 @' + f.at + 'ms：场景写 ' + f.state +
                      '，状态机判 ' + r.state + '（' + r.reason + '）');
@@ -515,6 +575,12 @@
       pid = f.promptId;
     }
     state.currentPromptId = pid || null;
+    if (silent) return;
+    if (!pid && state.lastPromptId) {
+      state.lastPromptId = null;
+      if (window.VoicePrompt) window.VoicePrompt.stop('no-prompt');
+      state.voiceStatus = 'idle';
+    }
     if (pid && pid !== state.lastPromptId) {
       state.lastPromptId = pid;
       speak(pid);
@@ -568,7 +634,23 @@
      不走 rAF，直接推进时间再重算一次，所以结果可复现。 */
   function seek(ms) {
     if (!scene) return state.fsmState;
-    state.t = Math.max(0, Math.min(Number(ms) || 0, scene.duration));
+    var target = Math.max(0, Math.min(Number(ms) || 0, scene.duration));
+    if (window.VoicePrompt) window.VoicePrompt.resetState();
+    if (state.fsmOn) window.ChuranFSM.reset();
+    state.events = [];
+    state.log = [];
+    state.frameIndex = -1;
+    state.lastPromptId = state.perceptionKey = state.vision = null;
+    state.voiceStatus = 'idle';
+    lastTs = 0;
+    warnedFrames = {};
+    // 重建历史，但不朗读已经过去的提示。把掉线计时到期点也作为采样点。
+    var times = scene.frames.map(function (f) { return f.at; });
+    if (INJECT.novision && state.fsmOn) times.push(window.ChuranFSM.config().faultAfterMs);
+    times.sort(function (a, b) { return a - b; }).forEach(function (t) {
+      if (t < target) { state.t = t; recompute(true); }
+    });
+    state.t = target;
     recompute();
     render();
     return state.fsmState;
@@ -578,23 +660,8 @@
     if (!scene) return;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = null;
-    lastTs = 0;
-    if (window.VoicePrompt && window.VoicePrompt.resetState) window.VoicePrompt.resetState();
-    if (window.ChuranFSM && state.fsmOn) window.ChuranFSM.reset();
-    state.t = 0;
-    state.frameIndex = 0;
-    state.frame = scene.frames[0];
-    state.playing = false;
-    state.started = false;
-    state.events = [];
-    state.log = [];
-    state.lastPromptId = null;
-    state.voiceStatus = 'idle';
-    state.fsmState = 'NORMAL';
-    state.fsmReason = '';
-    state.currentPromptId = null;
-    warnedFrames = {};
-    render();
+    state.playing = state.started = false;
+    seek(0);
   }
 
   /* ============================================================
@@ -706,7 +773,6 @@
     el.clock.textContent = fmt(state.t);
     el.camLabel.textContent = scene.camera;
     el.camTime.textContent = fmt(state.t);
-
     /* 底：传感器（配置随场景变，见 resolveSensorMeta） */
     state.sensorMeta.forEach(function (m) {
       var n = sensorNodes[m.key];
@@ -723,14 +789,16 @@
     });
 
     /* 中：视觉 */
-    var vis = f.vision;
-    el.visionBadge.textContent = vis.available ? (VISION_LABEL[vis.label] || '—') : '视觉不可用';
-    el.visionBadge.classList.toggle('hit', !!vis.available && vis.label === 'flame');
+    var vis = state.vision || f.vision;
+    window.PhotoGallery.show(f, state.t);
 
     visionCells.label.textContent = vis.available ? (VISION_LABEL[vis.label] || '—') : '不可用';
     visionCells.confidence.textContent = vis.available ? Math.round(vis.confidence * 100) + '%' : '—';
-    visionCells.latency.textContent = vis.available ? vis.latency + ' ms' : '—';
-    visionCells.unit.textContent = vis.available ? '本地推理' : '未连接';
+    visionCells.latency.textContent = vis.available ? (vis.latency < 1 ? '<1 ms' : vis.latency + ' ms') : '—';
+    var srcText = vis.source === 'rule' ? '模拟规则'
+                : vis.source === 'fallback' ? '规则回退'
+                : '场景脚本';
+    visionCells.unit.textContent = vis.available ? srcText : '未连接';
     ['label', 'confidence', 'latency', 'unit'].forEach(function (k) {
       visionCells[k].classList.toggle('mute', !vis.available);
     });
@@ -787,12 +855,17 @@
     });
   }
 
-  /* 窗口比 1920 窄时整体等比缩小，只是「看得全」；
-     布局仍是 1920 逻辑像素，投影上 scale = 1 完全一致。 */
+  /* 把 1920×1080 的设计稿整体等比缩放到视口：小屏缩小、大屏放大，居中显示。
+     布局始终按 1920 逻辑像素渲染，只有 #app 的 transform 随视口变化；
+     16:9 的投影/大屏会正好铺满；比例不同时等比留边，不裁切不变形。 */
   function fitToWindow() {
-    var s = Math.min(window.innerWidth / 1920, 1);
-    document.body.style.transformOrigin = 'top left';
-    document.body.style.transform = s < 1 ? 'scale(' + s + ')' : 'none';
+    var app = document.getElementById('app');
+    if (!app) return;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var s = Math.min(vw / 1920, vh / 1080);
+    if (!isFinite(s) || s <= 0) return;
+    app.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
   }
 
   /* ============================================================
@@ -815,6 +888,7 @@
     exportCSV: exportCSV,
     buildCSV: buildCSV,
     fsm: window.ChuranFSM || null,
+    perception: window.Perception || null,
     get validation() { return state.validation; },
     /* 用 getter：fsmOn 在 boot() 的异步回调里才会定稿，值拷贝会永远读到初始的 true */
     get fsmOn() { return state.fsmOn; }

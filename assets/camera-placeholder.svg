@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="示意图：灶台上的油锅起火">
+  <title>示意图：灶台上的油锅起火</title>
+  <desc>本项目自绘的界面占位示意图，非真实拍摄画面，非实时摄像头画面。</desc>
+  <defs>
+    <radialGradient id="bg" cx="52%" cy="60%" r="78%">
+      <stop offset="0%" stop-color="#3a2a1f"/>
+      <stop offset="55%" stop-color="#1b1512"/>
+      <stop offset="100%" stop-color="#090807"/>
+    </radialGradient>
+    <linearGradient id="hob" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b2f33"/>
+      <stop offset="45%" stop-color="#1b1e21"/>
+      <stop offset="100%" stop-color="#101214"/>
+    </linearGradient>
+    <linearGradient id="hobEdge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3d434a" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#5a626b" stop-opacity=".7"/>
+      <stop offset="70%" stop-color="#4a5158" stop-opacity=".5"/>
+      <stop offset="100%" stop-color="#3d434a" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="panBody" cx="46%" cy="35%" r="80%">
+      <stop offset="0%" stop-color="#3a3f45"/>
+      <stop offset="60%" stop-color="#22262a"/>
+      <stop offset="100%" stop-color="#0c0e10"/>
+    </radialGradient>
+    <radialGradient id="panInner" cx="48%" cy="42%" r="70%">
+      <stop offset="0%" stop-color="#2a2018"/>
+      <stop offset="60%" stop-color="#151618"/>
+      <stop offset="100%" stop-color="#0b0c0d"/>
+    </radialGradient>
+    <radialGradient id="panRim" cx="50%" cy="20%" r="90%">
+      <stop offset="0%" stop-color="#7b838c"/>
+      <stop offset="45%" stop-color="#4c535b"/>
+      <stop offset="100%" stop-color="#262a2e"/>
+    </radialGradient>
+    <radialGradient id="oil" cx="50%" cy="55%" r="60%">
+      <stop offset="0%" stop-color="#6b4a24" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#2a1c0e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="fireGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff9d3c" stop-opacity=".55"/>
+      <stop offset="45%" stop-color="#e2571b" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="#e2571b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="flameOuter" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#d9480f" stop-opacity=".95"/>
+      <stop offset="55%" stop-color="#fb7a1c" stop-opacity=".92"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="flameInner" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#f97316" stop-opacity=".95"/>
+      <stop offset="60%" stop-color="#fcd34d" stop-opacity=".95"/>
+      <stop offset="100%" stop-color="#fff3a6" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="flameCore" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#fffbe0" stop-opacity=".7"/>
+    </linearGradient>
+    <radialGradient id="vignette" cx="50%" cy="52%" r="75%">
+      <stop offset="55%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity=".62"/>
+    </radialGradient>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+    <filter id="softSm" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <filter id="smokeBlur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+  </defs>
+
+  <!-- 暗色厨房墙面 -->
+  <rect width="900" height="560" fill="url(#bg)"/>
+  <g stroke="#3a2e25" stroke-width="1.4" opacity=".5">
+    <line x1="0" y1="52" x2="900" y2="52"/>
+    <line x1="0" y1="124" x2="900" y2="124"/>
+    <line x1="0" y1="196" x2="900" y2="196"/>
+    <line x1="0" y1="268" x2="900" y2="268"/>
+    <line x1="0" y1="340" x2="900" y2="340"/>
+    <line x1="140" y1="0" x2="128" y2="400"/>
+    <line x1="330" y1="0" x2="328" y2="400"/>
+    <line x1="520" y1="0" x2="522" y2="400"/>
+    <line x1="710" y1="0" x2="718" y2="400"/>
+  </g>
+
+  <!-- 烟气 -->
+  <g fill="#9aa1a8" filter="url(#smokeBlur)">
+    <path opacity=".16" d="M430 196 C382 150 468 118 432 72 C414 48 452 30 492 8 L562 8 C530 42 502 54 522 92 C548 140 474 156 502 196 Z"/>
+    <path opacity=".10" d="M592 208 C640 164 596 124 632 86 C654 64 652 42 642 18 L704 18 C696 52 684 64 672 96 C652 148 692 170 642 220 Z"/>
+  </g>
+
+  <!-- 火光 -->
+  <ellipse cx="478" cy="318" rx="260" ry="196" fill="url(#fireGlow)" filter="url(#soft)"/>
+
+  <!-- 灶台 -->
+  <rect x="82" y="388" width="736" height="196" rx="26" fill="url(#hob)"/>
+  <rect x="82" y="388" width="736" height="196" rx="26" fill="none" stroke="#343a40" stroke-width="2"/>
+  <rect x="150" y="388" width="600" height="3" fill="url(#hobEdge)"/>
+  <ellipse cx="480" cy="420" rx="176" ry="46" fill="none" stroke="#0a0b0c" stroke-width="14"/>
+  <ellipse cx="480" cy="418" rx="160" ry="39" fill="none" stroke="#33383d" stroke-width="2" opacity=".7"/>
+
+  <!-- 火焰（后排） -->
+  <g filter="url(#softSm)">
+    <path d="M326 396 C304 344 368 316 372 256 C402 298 414 330 438 344 C424 298 470 264 488 198 C542 280 582 330 618 396 Z" fill="url(#flameOuter)"/>
+    <path d="M368 396 C360 354 400 332 412 294 C438 330 452 350 474 358 C476 324 510 296 526 264 C562 324 584 352 596 396 Z" fill="url(#flameInner)"/>
+    <path d="M412 396 C412 368 440 350 448 324 C468 350 480 362 496 366 C502 340 524 324 532 306 C554 344 564 364 566 396 Z" fill="url(#flameCore)"/>
+  </g>
+
+  <!-- 油锅 -->
+  <path d="M292 398 L120 452 L134 482 L304 430 Z" fill="#16181a" stroke="#3b4147" stroke-width="3"/>
+  <ellipse cx="480" cy="416" rx="204" ry="64" fill="#0b0c0d"/>
+  <ellipse cx="480" cy="408" rx="204" ry="64" fill="url(#panBody)"/>
+  <ellipse cx="480" cy="408" rx="204" ry="64" fill="none" stroke="url(#panRim)" stroke-width="5"/>
+  <ellipse cx="480" cy="404" rx="180" ry="52" fill="url(#panInner)"/>
+  <ellipse cx="482" cy="406" rx="150" ry="40" fill="url(#oil)"/>
+  <ellipse cx="452" cy="392" rx="96" ry="14" fill="#ffffff" opacity=".04"/>
+
+  <!-- 火焰（前排火舌） -->
+  <g filter="url(#softSm)">
+    <path d="M352 388 C332 356 376 340 380 302 C404 330 412 356 428 388 Z" fill="url(#flameInner)"/>
+    <path d="M548 390 C536 350 584 334 592 292 C620 328 632 352 642 390 Z" fill="url(#flameOuter)"/>
+    <path d="M454 402 C440 372 476 354 482 320 C504 352 518 372 532 402 Z" fill="url(#flameCore)"/>
+  </g>
+
+  <!-- 余烬火星 -->
+  <g fill="#ffd27a">
+    <circle cx="392" cy="228" r="2.4" opacity=".8"/>
+    <circle cx="540" cy="186" r="2" opacity=".7"/>
+    <circle cx="472" cy="160" r="1.8" opacity=".6"/>
+    <circle cx="602" cy="244" r="2.2" opacity=".65"/>
+    <circle cx="344" cy="286" r="1.6" opacity=".55"/>
+    <circle cx="508" cy="228" r="1.5" opacity=".55"/>
+  </g>
+
+  <rect width="900" height="560" fill="url(#vignette)"/>
+</svg>

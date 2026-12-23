@@ -207,6 +207,11 @@
   }
 
   global.Perception = {
+    // 独立识图不修改回放的规则模式，也不把规则结果冒充模型输出。
+    classifyImage: function (image) {
+      if (!state.model || !image.naturalWidth) throw new Error('image-or-model-not-ready');
+      return modelPredict({ image: image });
+    },
     init: init,
     predict: predict,
     setMode: setMode,
