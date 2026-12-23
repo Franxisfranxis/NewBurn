@@ -399,18 +399,18 @@
     return probe.getBoundingClientRect().width;
   }
 
-  /* 长句在逗号处断行，不要把词切开 */
+  /* 长句在逗号处断行，不要把词切开；返回行数组 */
   function breakAtComma(text) {
     var idxs = [];
     var i = -1;
     while ((i = text.indexOf('，', i + 1)) !== -1) idxs.push(i + 1);
-    if (!idxs.length) return null;
+    if (!idxs.length) return [text];
     var mid = text.length / 2;
     var best = idxs[0];
     idxs.forEach(function (p) {
       if (Math.abs(p - mid) < Math.abs(best - mid)) best = p;
     });
-    return text.slice(0, best) + '<br>' + text.slice(best);
+    return [text.slice(0, best), text.slice(best)];
   }
 
   var lastInstr = '';
@@ -424,9 +424,9 @@
     /* 留 6% 余量：一是排版不贴边，二是教室电脑字体略宽时不至于溢出被裁 */
     var avail = box.clientWidth * 0.94;
 
-    /* 10 字以内尽量单行（88→64 按实测收），超过 10 字折两行 76px。
+    /* 10 字以内尽量单行（88→64 按实测收），超过 10 字折两行（76→56 按最长行收）。
        上限从 96 收到 88：右栏高度降到 730 后，96px 在红底上显得压。
-       契约规定 text ≤12 字，现有五条都在 10 字以内，走单行。 */
+       契约允许 text ≤12 字；12-23 的 12 字文案折行后单行最长 10 字，76px 会顶边，所以也要缩。 */
     if (text.length <= 10) {
       var size = 88;
       while (size > 64 && textWidth(text, size) > avail) size -= 2;
@@ -434,9 +434,13 @@
       box.style.fontSize = size + 'px';
       box.textContent = text;
     } else {
+      var lines = breakAtComma(text);
+      var longest = lines.reduce(function (a, b) { return b.length > a.length ? b : a; }, '');
+      var lsize = 76;
+      while (lsize > 56 && textWidth(longest, lsize) > avail) lsize -= 2;
       box.style.whiteSpace = 'normal';
-      box.style.fontSize = '76px';
-      box.innerHTML = breakAtComma(text) || text;
+      box.style.fontSize = lsize + 'px';
+      box.innerHTML = lines.join('<br>');
     }
   }
 
