@@ -1,8 +1,8 @@
 [
-  { "id": "warn_oil",    "state": "WARNING", "text": "油温过高。立即关火。", "audio": "assets/audio/warn_oil_v1.mp3",    "priority": 80,  "repeatSec": 7, "expireSec": 10 },
-  { "id": "confirm_oil", "state": "CONFIRM", "text": "盖上锅盖。",           "audio": "assets/audio/confirm_oil_v1.mp3", "priority": 80,  "repeatSec": 6, "expireSec": 15 },
-  { "id": "evac_now",    "state": "EVAC",    "text": "马上撤离。马上撤离。", "audio": "assets/audio/evac_now_v1.mp3",    "priority": 100, "repeatSec": 7, "expireSec": 20 },
-  { "id": "fault_sys",   "state": "FAULT",   "text": "系统异常。请看字幕。", "audio": "assets/audio/fault_sys_v1.mp3",   "priority": 90,  "repeatSec": 8, "expireSec": 30 },
-  { "id": "false_alarm", "state": "WARNING", "text": "误报。不用撤离。",     "audio": "assets/audio/false_alarm_v1.mp3", "priority": 50,  "repeatSec": 8, "expireSec": 20 }
+  { "id": "warn_oil",    "state": "WARNING", "text": "油温太高了，快关火！",         "audio": "assets/audio/warn_oil_v1.mp3",    "priority": 80,  "repeatSec": 7, "expireSec": 10 },
+  { "id": "confirm_oil", "state": "CONFIRM", "text": "快盖上锅盖！",                 "audio": "assets/audio/confirm_oil_v1.mp3", "priority": 80,  "repeatSec": 6, "expireSec": 15 },
+  { "id": "evac_now",    "state": "EVAC",    "text": "火太大了，马上撤离！马上撤离！", "audio": "assets/audio/evac_now_v1.mp3",    "priority": 100, "repeatSec": 7, "expireSec": 20 },
+  { "id": "fault_sys",   "state": "FAULT",   "text": "系统出故障了，请看屏幕！",     "audio": "assets/audio/fault_sys_v1.mp3",   "priority": 90,  "repeatSec": 8, "expireSec": 30 },
+  { "id": "false_alarm", "state": "WARNING", "text": "只是油烟，虚惊一场，不用撤离。", "audio": "assets/audio/false_alarm_v1.mp3", "priority": 50,  "repeatSec": 8, "expireSec": 20 }
 
 ]

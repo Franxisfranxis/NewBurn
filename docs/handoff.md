@@ -31,3 +31,9 @@
 - 集成：prompt 字段与 speak() 签名
 - 场景与验证：4 条文案安全审查
 - 界面与可视化：字幕与音频同步规则
+## 2026-12-09 状态更新
+
+- main 上两处语音修复已确认：`src/voice.js` 含 `capabilities`，`src/app.js` 调用 `preload()`。
+- 本地因 hosts 劫持（`github.com` → `127.0.0.1`）无法 fetch，已在本地手工补齐等价改动。
+- 回归结论：`start.bat` 打开 index.html，触发状态可出声，胶囊显示「正在播报」，控制台无 `voice:degraded`。
+- 待办：网络恢复后执行 `git fetch upstream && git merge upstream/main`，以主仓库版本为准。

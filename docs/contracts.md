@@ -135,19 +135,24 @@
 | `repeatSec` | number | 是 | 重复间隔（秒），0 = 不重复 | 语音 |
 | `expireSec` | number | 是 | 超过该秒数视为过期，不再播 | 语音 |
 
-### 5.1 状态 → promptId 映射
+## 2. P0 状态映射（状态口径已冻结：4 个业务状态 + 1 个故障态）
+
+> **口径**：NORMAL / WARNING / CONFIRM / EVAC 为四个业务状态；**FAULT 为降级兜底态**，任何状态都可跳入。SHELTER 归 P1，不在本期范围。P0 共 5 条指令。
+### 2.1 状态 → promptId 映射
 
 | 状态 | promptId | 定稿文案 | priority | repeatSec | expireSec |
 |---|---|---|---|---|---|
 | NORMAL | — | 不播报（安静才是正常） | — | — | — |
-| WARNING | `warn_oil` | 油温过高。立即关火。 | 80 | 7 | 10 |
-| WARNING | `false_alarm` | 误报。不用撤离。 | 50 | 8 | 20 |
-| CONFIRM | `confirm_oil` | 盖上锅盖。 | 80 | 6 | 15 |
-| EVAC | `evac_now` | 马上撤离。马上撤离。 | 100 | 7 | 20 |
-| FAULT | `fault_sys` | 系统异常。请看字幕。 | 90 | 8 | 30 |
+| WARNING | `warn_oil` | 油温太高了，快关火！ | 80 | 7 | 10 |
+| WARNING | `false_alarm` | 只是油烟，虚惊一场，不用撤离。 | 50 | 8 | 20 |
+| CONFIRM | `confirm_oil` | 快盖上锅盖！ | 80 | 6 | 15 |
+| EVAC | `evac_now` | 火太大了，马上撤离！马上撤离！ | 100 | 7 | 20 |
+| FAULT | `fault_sys` | 系统出故障了，请看屏幕！ | 90 | 8 | 30 |
 | SHELTER | — | P1，不在本期范围 | — | — | — |
 
-### 5.2 speak() 签名与行为
+**FAULT 触发条件**：传感器、模型或音频任一环节异常（加载失败、置信度过低、设备被拒）时直接进入，界面退到「规则模式 + 字幕」，语音播「系统出故障了，请看屏幕！」，不得白屏或静默。
+
+## 3. speak() 签名与行为
 
     speak(promptId, opts?) -> boolean
 
@@ -229,6 +234,7 @@ VoicePrompt.capabilities = { audio: true };
 | 2026-12-01 | 前端回执：整句同步、三个事件、能力位约定 | 界面与可视化 |
 | 2026-12-03 | 五条文案定稿；`CONFIRM` 语义为「火已确认、进入初期处置」 | 集成 + 语音 |
 | 2026-12-09 | 扩为四结构契约；补 state 转移表、frame、scenario、event；登记 §7 四条冲突 | 集成与节奏 |
+| 2026-12-23 | 五条文案按厨房场景口语化改稿，换 Xiaoxiao 女声重合成音频（待安全复审） | 指令与语音 |
 
 ### 9.1 历史备注（原文保留）
 
