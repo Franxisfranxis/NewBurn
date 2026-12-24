@@ -130,7 +130,7 @@
 | `id` | string | 是 | promptId，snake_case，与音频文件名一致（去掉 `_vN`） | 全部 |
 | `state` | string | 是 | 触发状态，取值见 §1 | 状态机 |
 | `text` | string | 是 | 屏幕大字文案，≤12 字，口语、可执行 | 前端 |
-| `audio` | string | 是 | 相对路径，如 `assets/audio/warn_oil_v1.mp3` | 语音 |
+| `audio` | string | 是 | 相对路径，如 `assets/audio/warn_oil_v2.mp3`；文件名版本号随音频内容变更递增，避免浏览器缓存旧音频 | 语音 |
 | `priority` | number | 是 | 100 撤离 / 90 故障 / 80 确认 / 50 提示 / 20 播片 | 语音 |
 | `repeatSec` | number | 是 | 重复间隔（秒），0 = 不重复 | 语音 |
 | `expireSec` | number | 是 | 超过该秒数视为过期，不再播 | 语音 |

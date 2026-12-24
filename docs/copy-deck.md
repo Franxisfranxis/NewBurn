@@ -91,7 +91,8 @@
 
 1. 本文档（源头）
 2. `data/prompts.json` 的 `text`
-3. 重新合成音频（`python tools/tts_all.py`，需本机装 `edge-tts`；或单条 `python tools/tts.py "文本" "out.mp3" "+8%" "+10%" "zh-CN-XiaoxiaoNeural"`）
+3. 重新合成音频（`python tools/tts_all.py`，需本机装 `edge-tts`；或单条 `python tools/tts.py "文本" "out.mp3" "+8%" "+10%" "zh-CN-XiaoxiaoNeural"`）。
+   **文案有改动时，音频文件名版本号要一起 +1（当前 `_v2`），并同步 `prompts.json` 的 `audio` 路径**——文件名不变会让浏览器按旧 URL 继续播缓存里的旧音频，出现「字幕变了、声音没变」。
 4. 矩阵 `data/matrix-v0.2.csv` 的文本列与时长列
 5. `docs/contracts.md` §2.1、`DEMO_CONTRACT.md` §3.2 的定稿表
 6. 界面大字（读 `prompts.json`，无需改代码）
