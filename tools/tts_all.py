@@ -2,7 +2,9 @@
 
 用法：python tools/tts_all.py
 依赖：pip install edge-tts；ffmpeg（转 44.1kHz/16bit/单声道 WAV 与 192k MP3）
-输入：data/prompts.json 的 text；输出：assets/audio/{id}_v1.wav + .mp3（覆盖旧文件）
+输出：data/prompts.json 里 audio 指定的 MP3 路径及同名 WAV（覆盖旧文件）。
+改文案重生成时请先把 audio 的文件名版本号 +1（如 _v2 → _v3），
+否则浏览器会按旧 URL 缓存旧音频，出现「字幕变了、声音没变」。
 """
 import asyncio
 import json
@@ -64,8 +66,8 @@ def main():
         prm = PARAMS[pid]
         raw = os.path.join(tmp, pid + ".mp3")
         asyncio.run(synth(text, raw, prm["rate"], prm["volume"]))
-        wav = os.path.join(AUDIO_DIR, pid + "_v1.wav")
-        mp3 = os.path.join(AUDIO_DIR, pid + "_v1.mp3")
+        mp3 = os.path.join(ROOT, p["audio"])
+        wav = os.path.splitext(mp3)[0] + ".wav"
         subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", raw,
                         "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", wav], check=True)
         subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", raw,
